@@ -33,6 +33,122 @@ def _process_multipart_session_slot(state_db, session_key, result_queue, hold_se
 
 
 class BridgeTests(unittest.TestCase):
+    def test_platform_campaign_is_removed_before_ai_queue_and_validation(self):
+        activity = types.SimpleNamespace(time=1.0, text="钻粉节暖冬食光领取亲密度道具")
+        event = types.SimpleNamespace(time=2.0, text="影魔买活守住高地")
+        captions = [
+            TranscriptSegment(id="s1", start_seconds=1.0, end_seconds=2.0, text=activity.text),
+            TranscriptSegment(id="s2", start_seconds=2.0, end_seconds=3.0, text=event.text),
+        ]
+        diagnostics = {}
+        with patch.object(
+            bridge, "ai_metadata_queue",
+            return_value=bridge.contextmanager(lambda: iter([0.0]))(),
+        ), patch.object(
+            bridge, "_generate_danmaku_metadata_with_ai", return_value=("简介", "标题"),
+        ) as generate:
+            bridge.generate_danmaku_metadata_with_ai(
+                [activity, event], "原简介", {}, captions=captions,
+                timeline_diagnostics=diagnostics,
+            )
+        self.assertEqual(generate.call_args.args[0], [event])
+        self.assertEqual(generate.call_args.args[-2], [captions[1]])
+        self.assertEqual(diagnostics["platform_activity_filtered_comment_count"], 1)
+        self.assertEqual(diagnostics["platform_activity_filtered_caption_count"], 1)
+
+    def test_activity_only_recording_does_not_spend_ai_calls(self):
+        activity = types.SimpleNamespace(time=1.0, text="我在暖冬食光获得了亲密度道具")
+        with patch.object(bridge, "ai_metadata_queue") as queue, patch.object(
+            bridge, "_generate_danmaku_metadata_with_ai",
+        ) as generate:
+            result = bridge.generate_danmaku_metadata_with_ai([activity], "原简介", {})
+        self.assertEqual(result, ("原简介", ""))
+        queue.assert_not_called()
+        generate.assert_not_called()
+
+    def test_activity_title_is_locally_replaced_without_paid_title_retry(self):
+        enhancer = types.ModuleType("modules.ai_enhancer")
+        config_manager = types.ModuleType("modules.config_manager")
+        enhancer.get_openai_client = lambda _cfg: object()
+        config_manager.load_config = lambda: {"OPENAI_API_KEY": "test"}
+        comment = types.SimpleNamespace(time=20.0, text="影魔买活守住高地")
+        calls = []
+
+        def request(**kwargs):
+            calls.append(kwargs["scene_name"])
+            if kwargs["scene_name"] == "recording_danmaku_title_from_description":
+                return {"title_topic": "钻粉节暖冬食光领取亲密度道具"}
+            return {
+                "description": "影魔买活守住高地",
+                "timeline": [{"event": comment.text, "evidence_texts": [comment.text],
+                              "evidence_keywords": ["买活", "高地"]}],
+            }
+
+        enhancer._request_json_object = request
+        diagnostics = {}
+        with patch.dict(sys.modules, {
+            "modules.ai_enhancer": enhancer, "modules.config_manager": config_manager,
+        }), patch.object(
+            bridge, "ai_metadata_queue",
+            return_value=bridge.contextmanager(lambda: iter([0.0]))(),
+        ):
+            description, topic = bridge.generate_danmaku_metadata_with_ai(
+                [comment], "", {"_config_dir": str(APP_ROOT)},
+                timeline_duration_seconds=60, timeline_diagnostics=diagnostics,
+            )
+        self.assertEqual(calls.count("recording_danmaku_title_from_description"), 1)
+        self.assertTrue(diagnostics["title_topic_platform_activity_rejected"])
+        self.assertEqual(topic, comment.text)
+        self.assertNotIn("钻粉节", description)
+
+    def test_activity_spam_cannot_create_salience_peaks(self):
+        comments = [
+            types.SimpleNamespace(time=100.0 + i, text="钻粉节暖冬食光领取亲密度道具")
+            for i in range(20)
+        ]
+        self.assertEqual(bridge.build_danmaku_salience_peaks(comments), [])
+
+    def test_grounded_timeline_rejects_activity_event_and_disguised_reward_evidence(self):
+        text = "我在钻粉节·暖冬食光中领取了10个亲密度道具，快来一起参与吧"
+        comment = types.SimpleNamespace(time=10.0, text=text)
+        for event in ("钻粉节暖冬食光领取亲密度道具", "观众分享领取奖励的经历"):
+            diagnostics = {}
+            rendered = bridge.render_grounded_danmaku_timeline(
+                [{"event": event, "evidence_ids": [bridge.recording_evidence_id(comment)],
+                  "evidence_keywords": ["领取"]}],
+                [comment], [comment], anchor_diagnostics=diagnostics,
+            )
+            self.assertEqual(rendered, "")
+            self.assertEqual(diagnostics["timeline_rejection_reasons"], {"platform_activity_promotion": 1})
+
+    def test_title_recovery_cannot_reintroduce_campaign_from_old_timeline(self):
+        activity = "钻粉节暖冬食光领取亲密度道具"
+        timeline = f"00:10 {activity}\n03:20 影魔买活守住高地"
+        for topic in ("", activity):
+            self.assertEqual(
+                bridge.recording_title_topic_from_timeline(topic, timeline),
+                "影魔买活守住高地",
+            )
+        self.assertEqual(bridge.recording_title_topic_from_timeline(activity, f"00:10 {activity}"), "")
+        self.assertTrue(bridge.recording_title_topic_is_vague(activity))
+
+    def test_campaign_is_blocked_in_title_fallback_template_and_cover(self):
+        activity = "钻粉节暖冬食光领取亲密度道具"
+        for stem, topic, template in (
+            (f"yyfyyf_{activity}_2026-12-03_01-50", "", "{streamer}｜{ai_topic}"),
+            ("yyfyyf_陪伴每一天_2026-12-03_01-50", activity, "{ai_topic}"),
+            ("yyfyyf_陪伴每一天_2026-12-03_01-50", "", "{stem}" + activity),
+        ):
+            title, description, _ = bridge.render_metadata(
+                Path(stem + ".flv"), {"streamer_name": "yyfyyf", "title_template": template}, topic,
+            )
+            self.assertFalse(bridge.is_platform_activity_promotion(title), title)
+            self.assertFalse(bridge.is_platform_activity_promotion(description), description)
+        self.assertFalse(bridge.is_platform_activity_promotion(
+            bridge.recording_cover_headline(f"{activity}｜12-03 01:50", activity, "yyfyyf")
+        ))
+        self.assertEqual(bridge.recording_cover_display_text(activity, activity), "")
+
     def test_real_world_claim_from_danmaku_keeps_source_attribution(self):
         self.assertEqual(
             bridge.qualify_danmaku_only_real_world_claim(

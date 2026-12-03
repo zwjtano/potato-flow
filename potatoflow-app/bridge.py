@@ -28,6 +28,7 @@ from danmaku_pipeline import (
     build_ass,
     burn_ass,
     inspect_danmaku_xml,
+    is_platform_activity_promotion,
     parse_danmaku_xml,
     probe_video_size,
     select_summary_comments,
@@ -1464,7 +1465,8 @@ def recording_title_topic_is_vague(topic: str) -> bool:
     normalized = normalize_recording_title_filler(topic)
     clean = re.sub(r"[\s｜|：:，,。.!！]+", "", normalized)
     return not clean or bool(
-        _VAGUE_RECORDING_TITLE_RE.search(clean)
+        is_platform_activity_promotion(clean)
+        or _VAGUE_RECORDING_TITLE_RE.search(clean)
         or _WEAK_RECORDING_TITLE_RE.search(clean)
     )
 
@@ -1547,6 +1549,10 @@ def recording_title_topic_from_timeline(
 ) -> str:
     """Replace a weak title with the strongest complete verified timeline event."""
     clean_topic = normalize_recording_title_filler(topic)
+    if is_platform_activity_promotion(clean_topic):
+        if diagnostics is not None:
+            diagnostics["title_topic_platform_activity_rejected"] = True
+        clean_topic = ""
     if not recording_title_topic_is_vague(clean_topic):
         if len(clean_topic) <= RECORDING_TITLE_TOPIC_LIMIT:
             return clean_topic
@@ -1568,7 +1574,7 @@ def recording_title_topic_from_timeline(
         raw_event = normalize_recording_title_filler(
             re.sub(r"^\d{1,2}:\d{2}(?::\d{2})?\s+", "", line).strip()
         ).rstrip("。.!！；; ")
-        if not raw_event:
+        if not raw_event or is_platform_activity_promotion(raw_event):
             continue
         sentence = re.split(r"[。；;]", raw_event, maxsplit=1)[0].strip()
         clauses = [
@@ -2183,7 +2189,10 @@ def build_danmaku_salience_peaks(
             timestamp = max(0.0, float(getattr(comment, "time", 0) or 0))
         except (TypeError, ValueError):
             continue
-        if not str(getattr(comment, "text", "") or "").strip():
+        if (
+            not str(getattr(comment, "text", "") or "").strip()
+            or is_platform_activity_promotion(getattr(comment, "text", ""))
+        ):
             continue
         for offset in (0, window // 2):
             start = max(0, int((timestamp - offset) // window) * window + offset)
@@ -2276,6 +2285,9 @@ def render_grounded_danmaku_timeline(
         if not isinstance(item, dict):
             reject("invalid_candidate")
             continue
+        if is_platform_activity_promotion(item.get("event", "")):
+            reject("platform_activity_promotion")
+            continue
         raw_evidence_ids = item.get("evidence_ids")
         evidence_ids = list(dict.fromkeys(
             str(value or "").strip()
@@ -2304,6 +2316,9 @@ def render_grounded_danmaku_timeline(
             text for text in evidence_texts
             if text and text in sampled_texts
         ]
+        if any(is_platform_activity_promotion(text) for text in evidence_texts):
+            reject("platform_activity_promotion")
+            continue
         raw_keywords = item.get("evidence_keywords")
         if not isinstance(raw_keywords, list):
             reject("missing_keywords")
@@ -3317,7 +3332,7 @@ def recording_cover_headline(
     ai_topic = strip_danmaku_edition_marker(ai_topic)
     generic_topics = {"直播精彩内容", "精彩内容", "直播回放", "精彩直播", "直播录像"}
     candidate = str(ai_topic or "").strip()
-    if candidate in generic_topics:
+    if candidate in generic_topics or is_platform_activity_promotion(candidate):
         candidate = ""
     if not candidate:
         parts = [part.strip() for part in re.split(r"[｜|]", str(title or "")) if part.strip()]
@@ -3328,7 +3343,7 @@ def recording_cover_headline(
             cleaned = re.sub(r"\b\d{1,2}[-/.月]\d{1,2}(?:日)?\b", "", cleaned)
             cleaned = re.sub(r"\b\d{1,2}[:：]\d{2}(?::\d{2})?\b", "", cleaned)
             cleaned = cleaned.strip(" -_｜|·")
-            if cleaned:
+            if cleaned and not is_platform_activity_promotion(cleaned):
                 cleaned_parts.append(cleaned)
         if len(cleaned_parts) >= 2:
             candidate = cleaned_parts[1]
@@ -3366,7 +3381,11 @@ def recording_cover_display_text(
         strip_danmaku_edition_marker(headline).split("；", 1)[0]
     )
     source = source.strip(" -_｜|：:，,。.!！；; ")
-    if not source or recording_text_contains_negative_rumor(source):
+    if (
+        not source
+        or recording_text_contains_negative_rumor(source)
+        or is_platform_activity_promotion(source)
+    ):
         return ""
 
     def normalize_candidate(value: str) -> str:
@@ -3379,7 +3398,7 @@ def recording_cover_display_text(
     def is_grounded(candidate: str) -> bool:
         if not candidate or len(candidate) > RECORDING_COVER_TEXT_HARD_LIMIT:
             return False
-        if recording_text_contains_negative_rumor(candidate):
+        if recording_text_contains_negative_rumor(candidate) or is_platform_activity_promotion(candidate):
             return False
         if re.search(r"\b20\d{2}\b|\d{1,2}[:：]\d{2}", candidate):
             return False
@@ -5539,7 +5558,10 @@ def recording_metadata_values(
         live_title = recorder_filename_match.group(2).strip("_- ")
     else:
         live_title = time_match.group(1).strip("_- ") if time_match else ""
-    topic = re.sub(r"[\r\n｜|]+", " ", str(ai_topic or live_title or "直播精彩内容")).strip()
+    if is_platform_activity_promotion(live_title):
+        live_title = ""
+    safe_topic = "" if is_platform_activity_promotion(ai_topic) else ai_topic
+    topic = re.sub(r"[\r\n｜|]+", " ", str(safe_topic or live_title or "直播精彩内容")).strip()
     if datetime_match:
         recorded_text = datetime_match.group(1)
         recorded_format = (
@@ -5721,6 +5743,8 @@ def render_metadata(
         title = f"{values['ai_topic']}｜{values['date']}".strip()
     else:
         title = title_template.format_map(values).strip()
+    if is_platform_activity_promotion(title):
+        title = f"{values['streamer']}｜直播录播｜{values['date']}"
     if topic_mentions_streamer(values["ai_topic"], values["streamer"]):
         redundant_prefix = f"{values['streamer']}｜"
         if title.startswith(redundant_prefix):
@@ -6614,6 +6638,10 @@ description 中的每个关键事件都要在 timeline 中有对应证据，time
             fit_description_preserving_timeline(description, 1800)
             if description else base_description
         )
+        final_description = "\n".join(
+            line for line in final_description.splitlines()
+            if not is_platform_activity_promotion(line)
+        ).strip()
         participation_mode = infer_streamer_participation_mode(
             final_description,
             str(payload["streamer_identity"].get("public_name") or ""),
@@ -6743,7 +6771,12 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                     str((title_result or {}).get("title_topic", "")).strip()
                 )
                 rejection_reason = ""
-                if len(candidate_topic) > RECORDING_TITLE_TOPIC_LIMIT:
+                if is_platform_activity_promotion(candidate_topic):
+                    diagnostics["title_topic_platform_activity_rejected"] = True
+                    # A local source filter must not trigger extra paid retries.
+                    # Recover from an existing valid timeline below instead.
+                    break
+                elif len(candidate_topic) > RECORDING_TITLE_TOPIC_LIMIT:
                     diagnostics.update({
                         "title_topic_over_limit": True,
                         "title_topic_over_limit_original": candidate_topic,
@@ -7038,6 +7071,22 @@ def generate_danmaku_metadata_with_ai(
     caption_source: str = "",
 ) -> tuple[str, str]:
     """Queue one caption-first task, then generate description and title."""
+    raw_comments = list(comments or [])
+    raw_captions = list(captions or [])
+    comments = [
+        item for item in raw_comments
+        if not is_platform_activity_promotion(getattr(item, "text", ""))
+    ]
+    if captions is not None:
+        captions = [
+            item for item in raw_captions
+            if not is_platform_activity_promotion(getattr(item, "text", ""))
+        ]
+    if timeline_diagnostics is not None:
+        timeline_diagnostics.update({
+            "platform_activity_filtered_comment_count": len(raw_comments) - len(comments),
+            "platform_activity_filtered_caption_count": len(raw_captions) - len(captions or []),
+        })
     if not (captions or comments) or not bool(cfg.get("ai_danmaku_summary_enabled", True)):
         return base_description, ""
     with ai_metadata_queue(cfg) as queue_wait_seconds:

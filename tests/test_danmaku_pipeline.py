@@ -520,6 +520,56 @@ class DanmakuPipelineTests(unittest.TestCase):
             self.assertEqual(len(selected), 2)
             self.assertNotIn("uid", format_comments_for_ai(selected).lower())
 
+    def test_platform_reward_campaign_copy_is_removed_at_xml_read_without_rewriting_source(self):
+        activity = "我在钻粉节·暖冬食光中领取了10个亲密度道具，快来一起参与吧"
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "clip.xml"
+            path.write_text(
+                f'<i><d p="1,1,25,16777215,0,0,1,0">{activity}</d>'
+                '<d p="2,1,25,16777215,0,0,2,0">影魔买活守住高地</d></i>',
+                encoding="utf-8",
+            )
+            original = path.read_bytes()
+            comments = parse_danmaku_xml(path)
+            selected = select_summary_comments(comments)
+            batches = batch_summary_comments(comments)
+            details = inspect_danmaku_xml(path, comments)
+            self.assertEqual(path.read_bytes(), original)
+
+        self.assertEqual(len(comments), 1)
+        self.assertEqual(details["danmaku_activity_filtered_count"], 1)
+        self.assertEqual(details["danmaku_invalid_count"], 0)
+        self.assertEqual([c.text for c in selected], ["影魔买活守住高地"])
+        self.assertEqual([[c.text for c in batch] for batch in batches], [["影魔买活守住高地"]])
+
+    def test_direct_ass_rendering_also_omits_activity_copy(self):
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "clip.ass"
+            build_ass([
+                DanmakuComment(time=1.0, text="钻粉节暖冬食光领取亲密度道具"),
+                DanmakuComment(time=2.0, text="影魔买活守住高地"),
+            ], path)
+            text = path.read_text(encoding="utf-8-sig")
+        self.assertNotIn("钻粉节", text)
+        self.assertIn("影魔买活守住高地", text)
+
+    def test_platform_promotion_detection_handles_variants_without_broad_keywords(self):
+        for text in (
+            "钻粉节暖冬食光领取亲密度道具",
+            "钻 粉 节 · 暖 冬 食 光",
+            "暖冬\u200b食光：领取１０个亲密度道具",
+            "观众反馈通过活动获得5点赏味值",
+            "领取亲密度道具，快来一起参与吧",
+        ):
+            with self.subTest(text=text):
+                self.assertTrue(danmaku_pipeline.is_platform_activity_promotion(text))
+        for text in (
+            "钻粉过期了", "亲密度怎么计算", "活动结束后影魔买活翻盘",
+            "影魔领取赏金符后购买跳刀", "主播参加线下活动", "粉丝节现场比赛夺冠",
+        ):
+            with self.subTest(text=text):
+                self.assertFalse(danmaku_pipeline.is_platform_activity_promotion(text))
+
     def test_ai_sampling_preserves_rare_numeric_event_evidence(self):
         comments = [
             DanmakuComment(

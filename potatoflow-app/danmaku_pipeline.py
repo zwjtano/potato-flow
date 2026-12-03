@@ -530,7 +530,7 @@ def parse_danmaku_xml(path: Path) -> list[DanmakuComment]:
     for elem in root.iter("d"):
         fields = str(elem.attrib.get("p", "")).split(",")
         text = re.sub(r"\s+", " ", "".join(elem.itertext())).strip()
-        if not text or not fields:
+        if not text or not fields or is_platform_activity_promotion(text):
             continue
         try:
             timestamp = max(0.0, float(fields[0]))
@@ -557,13 +557,18 @@ def inspect_danmaku_xml(
     parsed = comments if comments is not None else parse_danmaku_xml(path)
     root = ET.parse(path).getroot()
     xml_entries = sum(1 for _ in root.iter("d"))
+    activity_entries = sum(
+        is_platform_activity_promotion("".join(elem.itertext()))
+        for elem in root.iter("d")
+    )
     timeline = [comment.time for comment in parsed]
     first_second = min(timeline) if timeline else None
     last_second = max(timeline) if timeline else None
     return {
         "danmaku_xml_entries": xml_entries,
         "danmaku_count": len(parsed),
-        "danmaku_invalid_count": max(0, xml_entries - len(parsed)),
+        "danmaku_invalid_count": max(0, xml_entries - len(parsed) - activity_entries),
+        "danmaku_activity_filtered_count": activity_entries,
         "danmaku_first_second": first_second,
         "danmaku_last_second": last_second,
         "danmaku_timeline_span_seconds": (
@@ -683,7 +688,10 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text
 """
     lines = [header]
     for comment in comments:
-        if re.sub(r"\s+", "", comment.text).casefold() in _DEFAULT_RENDER_BLOCKLIST:
+        if (
+            re.sub(r"\s+", "", comment.text).casefold() in _DEFAULT_RENDER_BLOCKLIST
+            or is_platform_activity_promotion(comment.text)
+        ):
             continue
         text = _escape_ass_text(comment.text)
         color_tag = f"\\c&H{_ass_bgr(comment.color)}&" if comment.color != 0xFFFFFF else ""
@@ -945,6 +953,19 @@ def burn_ass(
         return output
 
 
+def is_platform_activity_promotion(text: str) -> bool:
+    """Identify platform reward copy without blocking ordinary event discussion."""
+    compact = re.sub(
+        r"[\W_]+", "", unicodedata.normalize("NFKC", str(text or "")).casefold()
+    )
+    if any(name in compact for name in ("钻粉节", "暖冬食光")):
+        return True
+    return bool(
+        any(reward in compact for reward in ("亲密度道具", "赏味值"))
+        and any(action in compact for action in ("领取", "获得", "参与", "奖励"))
+    )
+
+
 def deduplicate_summary_comments(
     comments: list[DanmakuComment],
     max_repeats: int = 2,
@@ -954,6 +975,8 @@ def deduplicate_summary_comments(
     unique: list[DanmakuComment] = []
     seen: dict[str, int] = {}
     for item in comments:
+        if is_platform_activity_promotion(item.text):
+            continue
         normalized = re.sub(r"[^\w\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]+", "", item.text.lower())
         if len(normalized) < 2:
             continue
