@@ -650,6 +650,7 @@ document.addEventListener('DOMContentLoaded', function () {
     let resolvedRoomUrl = '';
     let recordingFiles = [];
     let recordingFilesRefreshInFlight = false;
+    let liveStatusRefreshInFlight = false;
     const roomFileSignatures = new Map();
     const selectedRecordingFileIds = new Set();
     let filter = 'all';
@@ -1121,6 +1122,8 @@ document.addEventListener('DOMContentLoaded', function () {
         syncState();
     });
     async function refreshLiveStatus() {
+        if (liveStatusRefreshInFlight) return;
+        liveStatusRefreshInFlight = true;
         try {
             const response = await fetch('{{ url_for("live_recording_status") }}', {headers: {'Accept': 'application/json'}});
             if (!response.ok) return;
@@ -1139,6 +1142,8 @@ document.addEventListener('DOMContentLoaded', function () {
             applyFilter();
         } catch (_) {
             // 短暂网络错误不覆盖最后一次可信状态，下一轮自动重试。
+        } finally {
+            liveStatusRefreshInFlight = false;
         }
     }
     async function controlRoomRecording(event) {
@@ -1259,7 +1264,7 @@ document.addEventListener('DOMContentLoaded', function () {
         button.disabled = true;
         button.setAttribute('aria-busy', 'true');
         try {
-            await Promise.allSettled([refreshLiveStatus(), loadFiles({silent: true})]);
+            await refreshLiveStatus();
         } finally {
             button.disabled = false;
             button.removeAttribute('aria-busy');
@@ -1271,7 +1276,9 @@ document.addEventListener('DOMContentLoaded', function () {
     function refreshLiveRecordingPage() {
         if (document.hidden) return;
         refreshLiveStatus();
-        loadFiles({silent: true});
+        if (filesModal?.classList.contains('show')) {
+            loadFiles({silent: true});
+        }
     }
     refreshLiveRecordingPage();
     window.setInterval(refreshLiveRecordingPage, 5000);

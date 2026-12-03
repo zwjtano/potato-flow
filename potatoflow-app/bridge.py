@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 import urllib.request
+from bisect import bisect_left
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import ExitStack, contextmanager
 from datetime import datetime, timedelta, timezone
@@ -2236,6 +2237,44 @@ def build_danmaku_salience_peaks(
     ]
 
 
+def _strongest_danmaku_burst(
+    comments: list[Any], keywords: list[str], seed_times: list[float],
+) -> list[Any]:
+    """Find the largest eligible window without rebuilding overlapping clusters."""
+    folded_keywords = [keyword.casefold() for keyword in keywords]
+    matches: list[tuple[float, Any, tuple[int, ...]]] = []
+    for comment in comments:
+        text = str(getattr(comment, "text", "")).casefold()
+        hits = tuple(index for index, keyword in enumerate(folded_keywords) if keyword in text)
+        if hits:
+            matches.append((float(comment.time), comment, hits))
+    matches.sort(key=lambda match: match[0])
+
+    window = _TIMELINE_SPAM_WINDOW_SECONDS
+    minimum_keywords = max(1, (len(keywords) + 1) // 2)
+    keyword_counts = [0] * len(keywords)
+    end = best_start = best_end = 0
+    for start, (start_time, _, start_hits) in enumerate(matches):
+        while end < len(matches) and matches[end][0] <= start_time + window:
+            for index in matches[end][2]:
+                keyword_counts[index] += 1
+            end += 1
+        size = end - start
+        if size >= _TIMELINE_MIN_SPAM_MESSAGES and size > best_end - best_start:
+            seed_index = bisect_left(seed_times, start_time - window)
+            # The windows around adjacent messages overlap because their entire
+            # cluster spans at most one window. Their union has no gaps.
+            near_seed = not seed_times or (
+                seed_index < len(seed_times)
+                and seed_times[seed_index] <= matches[end - 1][0] + window
+            )
+            if near_seed and sum(count > 0 for count in keyword_counts) >= minimum_keywords:
+                best_start, best_end = start, end
+        for index in start_hits:
+            keyword_counts[index] -= 1
+    return [comment for _, comment, _ in matches[best_start:best_end]]
+
+
 def render_grounded_danmaku_timeline(
     timeline: Any,
     selected_comments: list[Any],
@@ -2381,47 +2420,10 @@ def render_grounded_danmaku_timeline(
         # the full XML shows a concentrated burst of messages about the same
         # keywords. The timestamp still comes exclusively from real XML.
         if not matching_comments:
-            keyword_matches = sorted(
-                (
-                    comment for comment in all_comments
-                    if any(
-                        keyword.casefold()
-                        in str(getattr(comment, "text", "")).casefold()
-                        for keyword in keywords
-                    )
-                ),
-                key=lambda comment: float(comment.time),
+            matching_comments = _strongest_danmaku_burst(
+                all_comments, keywords, [float(comment.time) for comment in evidence_matches],
             )
-            seed_times = [float(comment.time) for comment in evidence_matches]
-            required_keyword_count = max(1, (len(keywords) + 1) // 2)
-            spam_clusters: list[list[Any]] = []
-            for first_index, first in enumerate(keyword_matches):
-                cluster = [
-                    comment for comment in keyword_matches[first_index:]
-                    if float(first.time) <= float(comment.time)
-                    <= float(first.time) + _TIMELINE_SPAM_WINDOW_SECONDS
-                ]
-                if len(cluster) < _TIMELINE_MIN_SPAM_MESSAGES:
-                    continue
-                if seed_times and min(
-                    abs(float(comment.time) - seed)
-                    for comment in cluster
-                    for seed in seed_times
-                ) > _TIMELINE_SPAM_WINDOW_SECONDS:
-                    continue
-                cluster_corpus = "\n".join(
-                    str(getattr(comment, "text", "")) for comment in cluster
-                ).casefold()
-                supported_keyword_count = sum(
-                    keyword.casefold() in cluster_corpus for keyword in keywords
-                )
-                if supported_keyword_count >= required_keyword_count:
-                    spam_clusters.append(cluster)
-            if spam_clusters:
-                matching_comments = max(
-                    spam_clusters,
-                    key=lambda cluster: (len(cluster), -float(cluster[0].time)),
-                )
+            if matching_comments:
                 relaxed_screen_spam_count += 1
         if not matching_comments:
             if not exact_evidence_texts:

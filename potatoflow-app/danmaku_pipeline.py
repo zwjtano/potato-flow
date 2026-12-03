@@ -37,6 +37,18 @@ _ENCODER_PROBE_CACHE: dict[tuple[str, str], tuple[float, dict[str, Any]]] = {}
 _CPU_ENCODER_PROBE_SIZE = "128x128"
 _HARDWARE_ENCODER_PROBE_SIZE = "640x360"
 _DEFAULT_RENDER_BLOCKLIST = {"合成大西瓜"}
+_ACTIVITY_CONTEXT_RE = re.compile(r"活动|签到|任务中心|直播间福利|平台福利")
+_ACTIVITY_REWARD_RE = re.compile(
+    r"(?:领取|领到|获得|赢取|兑换|解锁).{0,16}"
+    r"(?:奖励|福利|道具|礼包|礼盒|积分|点券|优惠券|兑换券|抽奖资格|亲密度|粉丝徽章|红包)"
+)
+_ACTIVITY_INVITATION_RE = re.compile(
+    r"(?:快来|赶快|赶紧|立即|点击|点此|扫码|进直播间)(?:一起)?"
+    r"(?:参与|参加|领取|签到|做任务)|(?:前往|进入|打开)活动(?:页面|页|中心)"
+)
+_ACTIVITY_SHARE_TEMPLATE_RE = re.compile(
+    r"^我在.{1,30}(?:中|里)(?:成功)?(?:领取|领到|获得)了.{1,36}快来一起参与吧$"
+)
 
 
 def _background_subprocess_kwargs() -> dict[str, Any]:
@@ -960,10 +972,14 @@ def is_platform_activity_promotion(text: str) -> bool:
     )
     if any(name in compact for name in ("钻粉节", "暖冬食光")):
         return True
-    return bool(
+    if (
         any(reward in compact for reward in ("亲密度道具", "赏味值"))
         and any(action in compact for action in ("领取", "获得", "参与", "奖励"))
-    )
+    ):
+        return True
+    if not _ACTIVITY_INVITATION_RE.search(compact) or not _ACTIVITY_REWARD_RE.search(compact):
+        return False
+    return bool(_ACTIVITY_CONTEXT_RE.search(compact) or _ACTIVITY_SHARE_TEMPLATE_RE.match(compact))
 
 
 def deduplicate_summary_comments(

@@ -2025,6 +2025,22 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(rendered, "重要时间点\n01:32 双方突然开团")
         self.assertEqual(diagnostics["timeline_relaxed_screen_spam_count"], 1)
 
+    def test_danmaku_burst_keeps_seed_distance_keyword_coverage_and_first_tie(self):
+        def comment(timestamp, text):
+            return types.SimpleNamespace(time=timestamp, text=text)
+
+        first = [comment(100, "抢盾"), comment(105, "开团"), comment(160, "开团")]
+        tied = [comment(240, "开团"), comment(245, "抢盾"), comment(250, "开团")]
+        single_keyword = [comment(320 + i, "开团") for i in range(4)]
+        distant = [comment(420 + i, "开团抢盾") for i in range(5)]
+        shuffled = [*reversed(distant), *tied, *single_keyword, *first]
+        self.assertEqual(
+            bridge._strongest_danmaku_burst(
+                shuffled, ["抢盾", "开团", "守高地", "反打"], [220, 320],
+            ),
+            first,
+        )
+
     def test_timeline_target_scales_with_recording_duration(self):
         self.assertEqual(bridge.timeline_target_range(None), (4, 10))
         self.assertEqual(bridge.timeline_target_range(1800), (4, 8))

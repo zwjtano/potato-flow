@@ -172,6 +172,7 @@ RECORDING_QUALITY_OVERRIDES = {
     },
 }
 AUTO_UPLOAD_RETRY_DELAY_SECONDS = 5 * 60
+_BILIBILI_SUBMISSION_RATE_LIMIT = re.compile(r"\b137022\b|投稿过于频繁")
 AUTO_UPLOAD_RETRY_MAX_RETRIES = 3
 BILIBILI_UPLOAD_STALL_TIMEOUT_SECONDS = 10 * 60
 RECORDING_NOTIFICATION_POLL_SECONDS = 2
@@ -914,6 +915,8 @@ class LiveRecorderManager:
         self._upload_retry_thread: threading.Thread | None = None
         self._recording_notification_thread: threading.Thread | None = None
         self._recording_schedule_thread: threading.Thread | None = None
+        self._storage_paused = False
+        self._published_room_controls: tuple[bool, dict[str, bool]] | None = None
         self._recording_notification_lock = threading.Lock()
         self._recording_notification_states: dict[str, bool] = {}
         self._recording_notification_details: dict[str, dict[str, Any]] = {}
@@ -1177,6 +1180,7 @@ class LiveRecorderManager:
         status_payload: dict[str, Any] | None = None,
         stream_infos: list[dict[str, Any]] | None = None,
         now: datetime | None = None,
+        storage_paused: bool = False,
     ) -> list[dict[str, Any]]:
         workers = status_payload.get("rooms", []) if isinstance(status_payload, dict) else []
         workers_by_url: dict[str, dict[str, Any]] = {}
@@ -1204,7 +1208,7 @@ class LiveRecorderManager:
             manual_enabled = bool(room.get("enabled", True))
             schedule_enabled = bool(room.get("recording_schedule_enabled", False))
             schedule_allowed = cls._recording_schedule_allows(room, now)
-            effective_enabled = manual_enabled and schedule_allowed
+            effective_enabled = manual_enabled and schedule_allowed and not storage_paused
             room_url = str(room.get("url") or "")
             parsed_room_url = urlparse(room_url)
             room["display_url"] = parsed_room_url._replace(query="", fragment="").geturl()
@@ -1227,6 +1231,10 @@ class LiveRecorderManager:
                     f"每天 {room.get('recording_schedule_start', '00:00')}–"
                     f"{room.get('recording_schedule_end', '23:59')} 自动录制"
                 )
+            elif storage_paused:
+                state, label = "paused", "磁盘空间不足"
+                primary = "正在停止录制并收尾" if raw_status == "Working" else "录制已暂停"
+                secondary = "释放磁盘空间后自动恢复"
             elif raw_status == "Working":
                 state, label = "recording", "录制中"
                 primary, secondary = "正在录制", "已检测开播，正在写入录播文件"
@@ -1246,7 +1254,11 @@ class LiveRecorderManager:
             duration_seconds = 0
             live_title = ""
             started_at = ""
-            info = latest_info_by_url.get(room_url) if state == "recording" else None
+            # Keep the active file locked while the worker applies the disk pause.
+            recording = state == "recording" or (
+                engine_running and storage_paused and raw_status == "Working"
+            )
+            info = latest_info_by_url.get(room_url) if recording else None
             if info:
                 timestamp = int(info.get("date") or 0)
                 live_title = str(info.get("title") or "")
@@ -1261,8 +1273,8 @@ class LiveRecorderManager:
                 "primary": primary,
                 "secondary": secondary,
                 "raw_status": raw_status,
-                "recording": state == "recording",
-                "live": state == "recording",
+                "recording": recording,
+                "live": recording,
                 "manual_enabled": manual_enabled,
                 "effective_enabled": effective_enabled,
                 "recording_schedule_enabled": schedule_enabled,
@@ -1369,6 +1381,7 @@ class LiveRecorderManager:
                 True,
                 status_payload,
                 status_payload.get("stream_infos", []),
+                storage_paused=self._storage_paused,
             )
         )
 
@@ -2134,19 +2147,44 @@ class LiveRecorderManager:
     def _write_control_state(self, rooms: list[dict[str, Any]] | None = None) -> None:
         rooms = rooms if rooms is not None else self.list_rooms()
         now = datetime.now().astimezone()
+        usage = recordings_disk_usage()
+        free, total = usage["recordings_free_bytes"], usage["recordings_total_bytes"]
+        storage_paused = self._storage_paused
+        if self._published_room_controls is None:
+            try:
+                previous = json.loads(CONTROL_PATH.read_text(encoding="utf-8"))
+                if isinstance(previous, dict):
+                    storage_paused = previous.get("storage_paused") is True
+            except (OSError, ValueError):
+                pass
+        if free is not None and total:
+            gib = 1024 ** 3
+            pause_at = min(10 * gib, max(gib, total // 20))
+            resume_at = pause_at + min(5 * gib, max(gib // 2, total // 40))
+            storage_paused = free < resume_at if storage_paused else free <= pause_at
+        controls = {
+            str(room["url"]): not storage_paused and self._room_recording_enabled(room, now)
+            for room in rooms
+            if room.get("url")
+        }
+        published = (storage_paused, controls)
+        if published == self._published_room_controls and CONTROL_PATH.is_file():
+            return
         _atomic_json(
             CONTROL_PATH,
             {
                 "updated_at": time.time(),
-                "rooms": {
-                    str(room.get("url") or ""): self._room_recording_enabled(
-                        room, now
-                    )
-                    for room in rooms
-                    if room.get("url")
-                },
+                "storage_paused": storage_paused,
+                "rooms": controls,
             },
         )
+        if storage_paused != self._storage_paused:
+            if storage_paused:
+                logger.warning("录播磁盘可用空间 %s，已请求暂停录制", usage["recordings_free_text"])
+            else:
+                logger.info("录播磁盘可用空间恢复至 %s，已恢复录制调度", usage["recordings_free_text"])
+        self._storage_paused = storage_paused
+        self._published_room_controls = published
 
     def _ensure_recording_schedule_thread(self) -> None:
         if (
@@ -2156,22 +2194,11 @@ class LiveRecorderManager:
             return
 
         def monitor() -> None:
-            previous: dict[str, bool] | None = None
             while True:
                 try:
                     with self._lock:
-                        rooms = self.list_rooms()
-                        now = datetime.now().astimezone()
-                        current = {
-                            str(room.get("url") or ""): self._room_recording_enabled(
-                                room, now
-                            )
-                            for room in rooms
-                            if room.get("url")
-                        }
-                        if current != previous or not CONTROL_PATH.is_file():
-                            self._write_control_state(rooms)
-                            previous = current
+                        if self._pid() is not None:
+                            self._write_control_state()
                 except Exception as exc:
                     logger.warning("刷新定时录制开关失败：%s", exc)
                 time.sleep(RECORDING_SCHEDULE_POLL_SECONDS)
@@ -3927,8 +3954,17 @@ class LiveRecorderManager:
                     )
             attempts = int(row["attempts"] or 0)
             automatic_retries_used = max(0, attempts - 1)
+            upload_rate_limited = bool(
+                job_status == "failed"
+                and row["platform"] == "bilibili"
+                and failed_stage == "upload"
+                and any(
+                    _BILIBILI_SUBMISSION_RATE_LIMIT.search(str(error or ""))
+                    for error in (upload_stage.get("error"), row["error"])
+                )
+            )
             upload_auto_retry_disabled = bool(
-                upload_details.get("auto_retry_disabled")
+                upload_rate_limited or upload_details.get("auto_retry_disabled")
             )
             auto_retry_scheduled = bool(
                 job_status == "failed"
@@ -4048,10 +4084,12 @@ class LiveRecorderManager:
                 "auto_retry_number": attempts if auto_retry_scheduled else None,
                 "auto_retry_max_retries": AUTO_UPLOAD_RETRY_MAX_RETRIES,
                 "auto_retry_disabled": upload_auto_retry_disabled,
+                "upload_rate_limited": upload_rate_limited,
                 "auto_retry_exhausted": bool(
                     job_status == "failed"
                     and row["platform"] == "bilibili"
                     and failed_stage in {"upload", "collection", "comment", "cleanup"}
+                    and not upload_auto_retry_disabled
                     and automatic_retries_used >= AUTO_UPLOAD_RETRY_MAX_RETRIES
                 ),
                 **capabilities,
@@ -6513,6 +6551,8 @@ description 是可直接用于B站投稿的完整中文简介，保留有价值�
         job = self.pipeline_job(fingerprint)
         if not job:
             raise RecorderConfigError("没有找到该录播任务")
+        if automatic and job.get("upload_rate_limited"):
+            return False
         if not recording_task_capabilities(job.get("status")).get("retryable"):
             raise RecorderConfigError("只有失败、试运行或已暂停任务可以重试")
         if job.get("failed_stage") == "cleanup" and job.get("bvid"):

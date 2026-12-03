@@ -265,6 +265,8 @@
                                     <i class="bi bi-clock-history"></i>
                                     5 分钟后自动重试投稿（第 {{ job.auto_retry_number }}/{{ job.auto_retry_max_retries }} 次）
                                 </span>
+                                {% elif job.upload_rate_limited %}
+                                <span class="recording-auto-retry exhausted"><i class="bi bi-exclamation-triangle"></i> B 站限制投稿频率，稍后手动重试</span>
                                 {% elif job.auto_retry_exhausted %}
                                 <span class="recording-auto-retry exhausted"><i class="bi bi-exclamation-triangle"></i> 自动重试已达上限，请人工处理</span>
                                 {% endif %}
@@ -372,6 +374,8 @@
                               data-recording-upload-live data-job-id="{{ job.id }}">{{ recording_progress_detail }}</span>
                         {% if job.auto_retry_scheduled %}
                         <span class="recording-auto-retry"><i class="bi bi-clock-history"></i> 5 分钟后自动重试投稿（第 {{ job.auto_retry_number }}/{{ job.auto_retry_max_retries }} 次）</span>
+                        {% elif job.upload_rate_limited %}
+                        <span class="recording-auto-retry exhausted"><i class="bi bi-exclamation-triangle"></i> B 站限制投稿频率，稍后手动重试</span>
                         {% elif job.auto_retry_exhausted %}
                         <span class="recording-auto-retry exhausted"><i class="bi bi-exclamation-triangle"></i> 自动重试已达上限，请人工处理</span>
                         {% endif %}
@@ -2228,6 +2232,8 @@ html[data-theme="dark"] #recordingJobDetailModal .recording-burn-live .progress-
             : `${completed}/${total} 步已完成`;
         const retryNotice = job.auto_retry_scheduled
             ? `<div class="recording-detail-retry"><i class="bi bi-clock-history"></i><div><strong>投稿将在 5 分钟后自动重试</strong><div class="small">计划时间：${escapeRecordingDetail(formatRecordingDetailDate(job.auto_retry_at))} · 第 ${escapeRecordingDetail(job.auto_retry_number)}/${escapeRecordingDetail(job.auto_retry_max_retries)} 次自动重试</div></div></div>`
+            : job.upload_rate_limited
+                ? '<div class="recording-detail-retry exhausted"><i class="bi bi-exclamation-triangle"></i><div><strong>B 站限制投稿频率</strong><div class="small">已保留源视频，稍后可手动重试。</div></div></div>'
             : job.auto_retry_exhausted
                 ? `<div class="recording-detail-retry exhausted"><i class="bi bi-exclamation-triangle"></i><div><strong>自动重试已达上限</strong><div class="small">已经自动重试 ${escapeRecordingDetail(job.auto_retry_max_retries)} 次，请检查登录状态、网络或进入人工审核。</div></div></div>`
                 : '';

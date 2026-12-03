@@ -2331,6 +2331,47 @@ class LiveRecorderStatusTests(unittest.TestCase):
         self.assertFalse(controls["rooms"][self.rooms[0]["url"]])
         self.assertFalse(controls["rooms"][self.rooms[1]["url"]])
 
+    def test_disk_pressure_pauses_then_restores_only_enabled_rooms(self):
+        manager = LiveRecorderManager()
+        rooms = [self.rooms[0], {**self.rooms[1], "enabled": False}]
+        active, disabled = (room["url"] for room in rooms)
+        gib = 1024 ** 3
+        usage = {"recordings_free_bytes": 10 * gib,
+                 "recordings_total_bytes": 200 * gib,
+                 "recordings_free_text": "10 GB"}
+        with tempfile.TemporaryDirectory() as temp, mock.patch.object(
+            recorder_module, "CONTROL_PATH", Path(temp) / "control.json"
+        ) as control, mock.patch.object(
+            recorder_module, "recordings_disk_usage", return_value=usage,
+        ):
+            manager._write_control_state(rooms)
+            self.assertEqual(json.loads(control.read_text())["rooms"], {
+                active: False, disabled: False,
+            })
+            worker = {"rooms": [{
+                "live_streamer": {"url": active}, "downloader_status": "Working",
+            }]}
+            runtime = manager._merge_room_runtime(
+                rooms, True, worker, storage_paused=True,
+            )[0]["runtime"]
+            self.assertEqual(runtime["label"], "磁盘空间不足")
+            self.assertTrue(runtime["recording"])
+
+            manager = LiveRecorderManager()
+            # A failed check or a small fluctuation must not restart recording.
+            for free in (None, 11 * gib):
+                usage["recordings_free_bytes"] = free
+                manager._write_control_state(rooms)
+                self.assertFalse(json.loads(control.read_text())["rooms"][active])
+
+            usage["recordings_free_bytes"] = 15 * gib
+            manager._write_control_state(rooms)
+            self.assertEqual(json.loads(control.read_text())["rooms"], {
+                active: True, disabled: False,
+            })
+            self.assertNotIn("enabled", rooms[0])
+            self.assertFalse(rooms[1]["enabled"])
+
     def test_stopping_one_room_persists_control_without_stopping_engine(self):
         manager = LiveRecorderManager()
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -4237,6 +4278,37 @@ class LiveRecorderStatusTests(unittest.TestCase):
         self.assertTrue(job["auto_retry_disabled"])
         self.assertFalse(job["auto_retry_scheduled"])
         self.assertFalse(job["auto_retry_exhausted"])
+
+    def test_bilibili_submission_rate_limit_skips_automatic_retry(self):
+        manager = LiveRecorderManager()
+        key = "a" * 64
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            video = root / "clip.flv"
+            video.touch()
+            state = bridge.StateStore(root / "state.sqlite3")
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            with state.connect() as db:
+                db.execute(
+                    "INSERT INTO uploads VALUES (?, ?, 'bilibili', 'failed', 1, '{}', ?, ?, ?)",
+                    (key, str(video), "bilibili 上传失败", now, now),
+                )
+            state.stage(key, "upload", "failed", error="ResponseData { code: 137022 }")
+            with (
+                mock.patch.object(manager, "_pipeline_state_path", return_value=state.path),
+                mock.patch.object(manager, "list_rooms", return_value=[]),
+                mock.patch.object(recorder_module, "DATA_ROOT", root),
+                mock.patch("modules.bilibili_accounts.account_uid", return_value=""),
+                mock.patch.object(recorder_module.subprocess, "Popen") as launch,
+            ):
+                job = manager.pipeline_job(key)
+                self.assertTrue(job["upload_rate_limited"])
+                self.assertFalse(job["auto_retry_scheduled"])
+                self.assertFalse(manager.retry_pipeline_job(key, automatic=True))
+                launch.assert_not_called()
+                self.assertTrue(manager.retry_pipeline_job(key))
+                launch.assert_called_once()
+                self.assertTrue(video.exists())
 
     def test_manual_retry_atomically_claims_task_before_starting_process(self):
         manager = LiveRecorderManager()

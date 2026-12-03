@@ -570,6 +570,30 @@ class DanmakuPipelineTests(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertFalse(danmaku_pipeline.is_platform_activity_promotion(text))
 
+    def test_new_campaigns_are_filtered_by_reward_and_invitation_without_known_names(self):
+        promotions = [
+            "我在夏日派对活动领取了１０个限定道具，快来一起参与吧！",
+            "签到成功获得200积分，立即前往活动页",
+            "冰雪集市活动解锁限定礼包，点 此 领 取",
+            "完成任务中心挑战获得抽奖资格，扫码参加",
+            "我在星夜嘉年华中领取了5个限量礼盒，快来一起参与吧！",
+        ]
+        discussions = [
+            "主播说夏日派对活动结束后接着打排位",
+            "观众说刚才参加活动领到了礼包",
+            "快来参加水友赛活动，输了复盘",
+            "这次活动赢取积分的选手终于打进了决赛",
+        ]
+        path = self._write_xml(
+            "".join(
+                f'<d p="{i},1,25,16777215,0,0,1,0">{text}</d>'
+                for i, text in enumerate(promotions + discussions)
+            )
+        )
+        parsed = parse_danmaku_xml(path)
+        self.assertEqual([item.text for item in parsed], discussions)
+        self.assertEqual(inspect_danmaku_xml(path, parsed)["danmaku_activity_filtered_count"], 5)
+
     def test_ai_sampling_preserves_rare_numeric_event_evidence(self):
         comments = [
             DanmakuComment(
