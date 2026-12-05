@@ -130,7 +130,8 @@ class ManualReviewTests(unittest.TestCase):
             bridge_source.index(description_call),
             bridge_source.index(title_call),
         )
-        self.assertIn('"final_description": final_description', bridge_source)
+        self.assertIn('"verified_timeline": timeline_lines(final_description)', bridge_source)
+        self.assertNotIn('"final_description": final_description', bridge_source)
 
     def test_ai_regenerate_action_is_serialized_before_button_is_disabled(self):
         editor_template = (

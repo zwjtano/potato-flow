@@ -49,7 +49,7 @@ Dota 2 术语消歧：弹幕或直播内容中的“老奶奶”指英雄电炎�
 
 【默认封面风格】
 potatoflow-app/bridge.py L144
-主体明确、对比清楚，缩到预览大小仍能看清人物和短文案。
+画面精致、主体明确、对比强烈，缩到预览大小仍能看清人物和短文案。
 
 【普通时间点补试的附加要求】
 potatoflow-app/bridge.py L6385
@@ -85,7 +85,7 @@ potatoflow-app/bridge.py L5226
 封面主角称呼：{cover_subject_name or streamer or "主播"}
 与投稿标题共用的核心事件：{headline}
 
-只逐字使用该核心事件作为封面文字；1 至 3 行，避免遮挡人物、贴边或裁切。禁止追加完整投稿标题或宣传语。
+只逐字使用该核心事件作为封面文字；1 至 3 行，最多占画面约四成，避免遮挡人物、贴边或裁切。禁止追加完整投稿标题或宣传语。
 {cover_subject_copy_instruction}
 {composition_instruction}
 {card_hand_instruction}

@@ -141,7 +141,7 @@ DOTA2_METADATA_DISAMBIGUATION = (
     "Dota 2 术语消歧：弹幕或直播内容中的“老奶奶”指英雄"
     "电炎绝手（Snapfire），不得理解为普通老年女性。"
 )
-DEFAULT_RECORDING_COVER_AI_PROMPT = "主体明确、对比清楚，缩到预览大小仍能看清人物和短文案。"
+DEFAULT_RECORDING_COVER_AI_PROMPT = "画面精致、主体明确、对比强烈，缩到预览大小仍能看清人物和短文案。"
 APP_ROOT = Path(__file__).resolve().parent
 WORKSPACE_ROOT = APP_ROOT.parent
 YYF_STREAMER_ALIASES = {
@@ -5215,7 +5215,7 @@ def generate_recording_cover_with_ai(
 封面主角称呼：{cover_subject_name or streamer or "主播"}
 与投稿标题共用的核心事件：{headline}
 
-只逐字使用该核心事件作为封面文字；1 至 3 行，避免遮挡人物、贴边或裁切。禁止追加完整投稿标题或宣传语。
+只逐字使用该核心事件作为封面文字；1 至 3 行，最多占画面约四成，避免遮挡人物、贴边或裁切。禁止追加完整投稿标题或宣传语。
 {cover_subject_copy_instruction}
 {composition_instruction}
 {card_hand_instruction}

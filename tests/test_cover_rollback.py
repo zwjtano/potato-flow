@@ -1,4 +1,5 @@
 import importlib.util
+import inspect
 import unittest
 from pathlib import Path
 
@@ -39,8 +40,9 @@ class CoverRollbackTests(unittest.TestCase):
         spec.loader.exec_module(module)
         prompt = module.DEFAULT_RECORDING_COVER_AI_PROMPT
         self.assertIn("画面精致、主体明确、对比强烈", prompt)
-        self.assertIn("必须逐字保留，不得改写、重复、漏字", prompt)
-        self.assertIn("文字区最多占画面约四成", prompt)
+        cover_source = inspect.getsource(module.generate_recording_cover_with_ai)
+        self.assertIn("只逐字使用该核心事件作为封面文字", cover_source)
+        self.assertIn("最多占画面约四成", cover_source)
         self.assertNotIn("Cos", prompt)
         self.assertNotIn("装备", prompt)
 
