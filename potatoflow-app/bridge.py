@@ -101,94 +101,47 @@ DEFAULT_DESCRIPTION_TEMPLATE = "{recording_intro}"
 RECORDING_TITLE_TOPIC_LIMIT = 48
 RECORDING_COVER_TEXT_PREFERRED_LIMIT = 24
 RECORDING_COVER_TEXT_HARD_LIMIT = 28
-DEFAULT_RECORDING_TITLE_AI_PROMPT = (
-    "根据本段直播的实际内容和弹幕反应，从有精确证据的重要事件中提炼一个自然、"
-    "有信息量、语义完整的标题。默认选择一个最强事件；若最终简介中确有两个同等重要、彼此独立且都值得展示的事件，"
-    "允许在48字内写入两个，并按重要性排序、使用中文分号“；”明确分隔。不得加入第三个事件，不得堆砌无关关键词。"
-    "标题优先写清具体人物、动作、对象、变化、反差或结果；完整信息优先，不追求越短越好，普通录播通常用22至44字，"
-    "一小时长录播在证据充足时通常用30至46字保留主线、转折和结果；只有有效内容确实稀疏时才可更短，"
-    "绝不能为凑字补猜，无论长短都要把事件说完整。主播确实参与、观战、评价或本身是话题对象时，才将其标题首选名自然融入事件句；"
-    "主播只是房间归属或背景时不要写，不能为统一格式强塞主播名。"
-    "不得使用“主播名｜事件”或“主播名：事件”这种标签格式。突出关键对局、英雄、事件或节目效果，"
-    "不使用夸张的虚假结论；标题中的核心事件必须同时进入重要时间点。"
-    "禁止用“引发热议”“引起争议”“出装引争议”“被指”“被曝”“据称”“被吐槽”“被喷”“被赞完美适配”"
-    "“争议话题”“直播精彩内容”等空泛、营销式评价代替具体事件；"
-    "必须直接写清具体动作、选择、结果或节目效果。游戏内容应让读者自然看出游戏语境："
-    "DOTA2 默认通过英雄、装备、模式、比赛或选手体现，不机械写“DOTA2”；其他游戏只有可靠识别且"
-    "不写名称就难以理解事件时，才自然带上游戏名，无法可靠识别时不得猜测。"
-    "不要包含日期、时间和“直播回放”，完整标题最多48个字符；超长时重新改写，绝不能直接截断半句话。"
-    "选题优先级依次为：明确结果或反差、关键操作或决定、阶段性转折、可复述的节目效果、信息明确的重要讨论。"
-    "当标题选中的游戏时间点能唯一落入 verified_live_context.game_segments，且该时间点描述的正是主播当局操作、"
-    "出装、团战、推进或结果时，必须把主播标题名和该段已确认英雄自然写入标题，至少一次交代清楚‘谁用什么英雄’；"
-    "这属于人物事实，不是机械添加房间名。"
-    "若结构化 GSI 只确认某局已结束，它只用于切开前后对局，不能单独生成‘本局结束/转入下一局’这类低信息标题；"
-    "只有已核验时间点同时明确胜负、翻盘、基地告破或决定性收尾时，才把具体结束结果提升为标题优先项。"
-    "不要仅因弹幕数量多就选择缺少具体事件的情绪词；不要把简介中两个相隔较远的时间点拼成一句；"
-    "不要用直播间默认标题补充简介没有的游戏、人物或结论。若多个事件强度接近，选择人物动作和结果最完整、"
-    "证据最集中、读者脱离上下文也能理解的一项。本录播虽然以弹幕观看体验为重点，但标题不需要每条都出现"
-    "“弹幕”或“观众”；先写完整事件，删除观众反应后仍不影响主线时，优先不写。只有观众反应本身推动剧情、"
-    "形成明显反差或成为核心笑点时，才在事件之后自然写出“弹幕提醒/催促/刷屏/调侃”的具体内容；"
-    "同一标题最多保留一处观众反应，不得只写没有对象的“弹幕热议/讨论”。"
-    "简介能用连续明确证据确认一起玩、组队或对战关系时，优先写清“谁和谁做了什么”；只因两个人名同时出现，"
-    "或其中一人只是观战、被提及，不得猜测为一起玩。"
-    "现实人物状态、签约、收入、婚恋、疾病、违法等高风险内容中，较负面、未经证实、可能损害人物"
-    "名誉的现实传言不得入题，不能通过添加“弹幕称”继续保留；中性现实消息使用“观众讨论”，"
-    "明显玩笑使用“直播间调侃”。"
-    "现场可见的游戏表现和比赛结果直接陈述，不得套用“直播间热议/讨论”等房间前缀。"
-    "结构化 GSI 已确认主播操作时，标题不得以“观众讨论、弹幕认为、直播间质疑”开头；"
-    "不得把“结束后转入下一局、进入某英雄对局”写进标题占用篇幅，应直接写各局具体动作、转折或结果。"
-    "同时给出 cover_text：只压缩标题中排序第一的核心事件，证据充足时优先16至24字、最多28字，可比投稿标题短；"
-    "应保留人物或英雄、关键装备或阶段、核心动作、转折或结果中至少两类有区分度的信息，不要只剩一个泛化动作；"
-    "有效内容确实稀疏时可用8至15字。不得新增人物、动作、结果或来源，不得强塞主播名，"
-    "负面现实传言不得进入封面文案。无法安全压缩时返回空字符串。"
-)
-DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT = (
-    "生成尽可能完整、可直接用于哔哩哔哩投稿的时间点式中文简介。最终正文只保留程序核验并格式化后的"
-    "“时间 + 事件”行，不添加开场白、总结段、栏目标题或营销套话。详细是指覆盖更多有独立信息增量的可靠看点，"
-    "不是把单条写得冗长，也不是为了达到数量重复同一事件或收录普通闲聊。候选事件必须按直播时间向前推进："
-    "覆盖开场状态、中段关键变化、重要互动或节目效果，以及后段发展、结果或复盘；不要为了突出标题打乱顺序，"
-    "也不要忽略真正发生的话题、游戏、节目环节或参与人物转换。"
-    "每条事件使用一到两句完整中文，优先写成“明确人物或对象 + 具体动作/选择 + 变化、结果或观众反应”；"
-    "只写证据能支持的最小完整事实，但在证据同时支持时应保留有助理解的英雄、装备、模式、对阵、阶段、数字和结果。"
-    "叙述中要写清人物主语：包括当前直播间主播，以及弹幕内容确实提到的其他主播、选手或嘉宾。"
-    "其他人物必须有可靠原文证据并能明确消歧；不得把弹幕用户名、模糊外号或同名对象写成视频人物。"
-    "按5W1H检查每个关键事件：何时由程序定位，正文写清谁、做了什么、处于什么场景或游戏阶段、为何发生、"
-    "如何发展以及结果；输入没有地点、原因或结果证据时宁可省略，绝不能用常识补齐。"
-    "若连续明确证据能够确认人物之间是一起玩、同队配合、互为对手、接力或只是观战，简介必须写清这种关系，"
-    "并在关系或参与者变化时另列时间点；不能只列多个人名，也不能把同时出现误写成共同游玩。"
-    "装备事实与装备归属必须分开判断：弹幕明确提到购买、未购买、替换、攻击或使用某件 Dota 2 装备时，"
-    "应在对应时间点保留装备名；证据不能确认属于谁时写成本局、某英雄或某一方，不能为保守而把装备事实整条删掉，"
-    "也不能反过来把装备强行归到当前主播。"
-    "确实发生的赛后复盘、回看失误或自我调侃可以作为节目效果写入，但必须说明复盘了什么，不得将“赛后复盘”"
-    "当成空泛栏目词。避免“直播精彩内容、引发热议、争议话题、气氛热烈、节目效果拉满”等不说具体事件的句子。"
-    "不要在简介正文中手写时间点；程序会回到完整 XML 定位最早证据、补偿反应延迟并统一格式化。"
-    "重要事件必须有可在完整 XML 定位的弹幕原文，或同一时间围绕事件关键词的集中刷屏；"
-    "不要求多条引用全部逐字一致，但不得编造时间或事件。"
-    "仅由弹幕支持的评价、传闻和现实状态必须保留来源限定；较负面、未经证实、可能损害人物名誉的"
-    "现实传言直接删除，不得通过添加“弹幕称”继续保留；中性现实消息使用“观众讨论”，明显玩笑使用“直播间调侃”；"
-    "可靠上下文已经直接确认的画面事件、结构化游戏事实和明确结果则直接陈述，不要一律退化成“弹幕讨论”。"
-    "无法确认人物时使用“队伍、本局、画面中的角色”等中性主语；不能把队友、对手、观战对象或第三方选手的动作"
-    "写到当前主播身上。无法可靠识别的游戏名、英雄、装备、Role 编号、内部 ID、未知占位符和解析失败数据不得输出。"
-    "重要时间点必须覆盖简介中的关键事件；若简介包含两个先后发生的独立转折，必须分别收录，不得拼成一条虚假因果链。"
-    "事件文案只做证据的最小忠实改写，不得增加原文没有的人物、动作、数字、原因或结果；"
-    "只有证据的绝对时间确实位于整段录制最初一分钟，且内容明显承接此前进程时，才可写“开场承接”；"
-    "分析批次的第一条不等于录播开场，后续批次严禁使用“开场”措辞。"
-    "时间戳已经能表示阶段，事件正文默认不写“前段/中段/后段”；确有必要时只能依据整段录制的绝对时间三等分，"
-    "不得依据当前分析批次内的相对位置判断。"
-    "只使用输入能够支持的事实，不虚构主播"
-    "原话、比赛结果或人物。不要出现文件名、任务编号、内部路径和机械化套话，不超过1800字。"
-)
+RECORDING_FACT_RULES = """
+只写输入支持的事实。人物、英雄归属、队友与对手关系、装备和比赛结果分别核对，不从昵称、问句、预测或相邻话题推断。
+主播身份用 streamer_identity，房间参赛别名用 room_participant_identity_map，别名只确认是谁。优先用主播首选称呼。
+streamer_participation 为 spectating 时只写观战、解说或点评；unknown 时只保留原文已明确的参与关系，单条“你”或房间名不足以证明。
+Dota 人物—英雄关系优先用事件时间唯一匹配的 GSI 对局记录，也可用多条明确且一致的原文证明。
+最终装备和 KDA 取自对应的 GSI 对局；只提到装备时保留讨论内容。对局结束记录不能证明胜负。
+负面的未证实现实传言直接删除；中性现实消息和玩笑标明是观众讨论或直播间调侃。
+""".strip()
+
+DEFAULT_RECORDING_TITLE_AI_PROMPT = f"""
+为 B 站录像写自然的中文标题。选择核验过的最强事件，先写谁做了什么，再保留有证据的转折或结果。
+优先选明确结果、关键操作、决策或反差；两件独立看点以中文分号连接，最多两件，不把先后写成因果。
+只用 verified_timeline 中的事件；没有时间线的旧稿只用 current_description 已有事实。
+GSI 和同一时段的时间点能确认身份时自然交代主播及英雄；房间归属不能证明主播是事件主角。禁止“主播名｜事件”。
+避免默认标题、孤立播报、英雄点名、无结果的过场和“出装引争议”“被指”“弹幕热议”等套话。
+45 分钟以上且有至少 6 个时间点时，主线或两个看点须引用不同阶段；稀疏片段只写能确认的内容。
+标题最多 48 字，超长重写，不截断半句话，不写日期或“直播回放”。观众反应确有内容时最多保留一处。
+按重要性返回标题及其下标（从 0 开始）；coverage_mode 取 main_arc、two_highlights 或 sparse。
+cover_text 最多 28 字，只压缩第一核心事件，保留关键人物、动作或结果，可留空。房间偏好只补充选题和风格。
+{RECORDING_FACT_RULES}
+返回 JSON {{"title_topic":"…","cover_text":"…","coverage_mode":"sparse","selected_timeline_indexes":[0]}}。
+""".strip()
+
+DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT = f"""
+为 B 站录播提取中文时间线。依据 sampled_primary_evidence，先选证据再写事件。字幕是主证据时，
+sampled_danmaku_validation 只用于交叉核对，热度峰值只表示关注度。字幕和弹幕矛盾时省略不可靠的部分。
+每条只写一个实际发生的事件，按原始时间排序。字幕选 1 至 3 个同一事件的 ID；弹幕选同一 30 秒内至少 2 条明确原文，
+或同一 60 秒内至少 3 条一致弹幕。只抄主证据的 ID 和 1 至 4 个至少两字的原文关键词，程序负责定位时间。
+优先选择可复述的具体动作、选择、转折、人物互动和结果。比赛证据明确时交代谁对阵谁；非游戏内容保留自己的主题。
+事件先写对象和动作，再写有证据的场景、原因或结果。允许省略缺证部分，不把不同阶段的素材拼成一条。
+按目标数量覆盖各阶段，证据稀疏可少于目标。只保留有独立信息的事件。批次开头不是录播开头，不手写时间或阶段标签。
+禁止直播数据表、活动广告、UID、Role 编号、空泛热议。仅在没有可靠候选时给一段有证据的简短 description。
+{RECORDING_FACT_RULES}
+房间偏好只补充重点和风格。返回 JSON {{"description":"","timeline":[{{"event":"…","evidence_ids":["…"],"evidence_keywords":["…"]}}]}}。
+""".strip()
+
 DOTA2_METADATA_DISAMBIGUATION = (
     "Dota 2 术语消歧：弹幕或直播内容中的“老奶奶”指英雄"
     "电炎绝手（Snapfire），不得理解为普通老年女性。"
 )
-DEFAULT_RECORDING_COVER_AI_PROMPT = (
-    "画面精致、主体明确、对比强烈，在缩略图尺寸下仍清晰。"
-    "将指定标题作为唯一封面短文案。必须逐字保留，不得改写、重复、漏字。"
-    "不得增加副标题、日期、栏目名或宣传语。根据标题长度使用一至三行。"
-    "文字区最多占画面约四成。文字不得遮挡人物、贴边或被裁切。"
-    "自定义要求可以补充画风、配色和氛围。"
-)
+DEFAULT_RECORDING_COVER_AI_PROMPT = "主体明确、对比清楚，缩到预览大小仍能看清人物和短文案。"
 APP_ROOT = Path(__file__).resolve().parent
 WORKSPACE_ROOT = APP_ROOT.parent
 YYF_STREAMER_ALIASES = {
@@ -1417,6 +1370,12 @@ _WEAK_RECORDING_TITLE_RE = re.compile(
     r"|(?:转入|进入|开始)(?:下一|新|[0-9A-Za-z\u4e00-\u9fff]{1,8})"
     r"(?:局|场|把|对局)(?:后|；|，|,|$)"
 )
+_HERO_ROSTER_TITLE_RE = re.compile(
+    r"^(?:[^，,。；;：:｜|]{0,16}?)(?:先后|分别|轮流)?(?:使用|操刀|选用|选出|用)"
+    r"(?P<heroes>.+?)"
+    r"(?:出战|登场|(?:完成|进行了?|打了)?(?:多|数|整|[一二两三四五六七八九十百0-9]+)?"
+    r"(?:场|局|把)?(?:对战|对局|比赛|排位|单排|开打))$"
+)
 _OPAQUE_RECORDING_TITLE_ATTRIBUTION_RE = re.compile(r"(?:被指|被曝|据称)")
 _TITLE_ROOM_DISCUSSION_PREFIX_RE = re.compile(
     r"^(?:[0-9A-Za-z\u4e00-\u9fff·]{1,16})?直播间"
@@ -1467,9 +1426,27 @@ def recording_title_topic_is_vague(topic: str) -> bool:
     clean = re.sub(r"[\s｜|：:，,。.!！]+", "", normalized)
     return not clean or bool(
         is_platform_activity_promotion(clean)
+        or recording_title_is_only_hero_roster(normalized)
         or _VAGUE_RECORDING_TITLE_RE.search(clean)
         or _WEAK_RECORDING_TITLE_RE.search(clean)
     )
+
+
+def recording_title_is_only_hero_roster(topic: str) -> bool:
+    """Identify titles that list picks but contain no action or result."""
+    match = _HERO_ROSTER_TITLE_RE.fullmatch(topic.rstrip("。！! "))
+    if not match:
+        return False
+    names = [
+        re.split(r"[（(]", name, maxsplit=1)[0].strip(" 《》“”")
+        for name in re.split(r"[、，,]|和|与|及", match.group("heroes"))
+    ]
+    known_names = {
+        name.casefold()
+        for canonical, aliases in _DOTA2_HERO_ALIAS_GROUPS
+        for name in (canonical.split("（", 1)[0], *aliases)
+    }
+    return all(name.casefold() in known_names for name in names)
 
 
 def recording_title_uses_opaque_attribution(topic: str) -> bool:
@@ -1553,6 +1530,8 @@ def recording_title_topic_from_timeline(
     if is_platform_activity_promotion(clean_topic):
         if diagnostics is not None:
             diagnostics["title_topic_platform_activity_rejected"] = True
+        clean_topic = ""
+    elif recording_title_is_only_hero_roster(clean_topic):
         clean_topic = ""
     if not recording_title_topic_is_vague(clean_topic):
         if len(clean_topic) <= RECORDING_TITLE_TOPIC_LIMIT:
@@ -1652,6 +1631,40 @@ def recording_title_event_strength(event: str) -> int:
     ):
         score -= 10
     return score
+
+
+def recording_caption_title_context(
+    topic: str,
+    timeline: list[str],
+    streamer: str,
+    game_segments: list[dict[str, Any]],
+) -> str:
+    """Add match context to a locally selected event without assigning its action."""
+    if not topic or not streamer or topic_mentions_streamer(topic, streamer):
+        return topic
+    matched_heroes: list[str] = []
+    for line in timeline:
+        timestamp, _, event = line.partition(" ")
+        if not _compact_alias(event).startswith(_compact_alias(topic)):
+            continue
+        offset = 0
+        for part in timestamp.split(":"):
+            offset = offset * 60 + int(part)
+        heroes = [
+            str(segment["hero"])
+            for segment in game_segments
+            if streamer_gameplay_is_verified(segment)
+            and float(segment.get("start_seconds") or 0) <= offset
+            <= float(segment.get("end_seconds") or 0)
+        ]
+        if len(heroes) != 1:
+            return topic
+        matched_heroes.append(heroes[0])
+    if not matched_heroes or len(set(matched_heroes)) != 1:
+        return topic
+    event = re.sub(r"^我方", "己方", topic)
+    contextualized = f"{streamer}的{matched_heroes[0]}对局中，{event}"
+    return contextualized if len(contextualized) <= RECORDING_TITLE_TOPIC_LIMIT else topic
 
 
 def recording_title_topic_is_underfilled(
@@ -2570,8 +2583,8 @@ def render_multipart_description(parts: list[dict[str, Any]], intro: str = "") -
 
 def strip_live_stats_from_description(description: str, stats_text: str) -> str:
     """Return the editorial body without pipeline-owned live statistics."""
-    stats = str(stats_text or "").strip()
-    body = strip_recording_intro(description)
+    stats = str(stats_text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    body = strip_recording_intro(str(description or "").replace("\r\n", "\n").replace("\r", "\n"))
     if not stats:
         return body
 
@@ -4576,10 +4589,8 @@ def image_generation_queue(cfg: dict[str, Any]):
         if os.name == "nt":
             import msvcrt
 
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(b"\0")
-                handle.flush()
+            # Windows can lock past EOF; writing a sentinel before locking races
+            # with other processes that opened the same empty lock file.
             while True:
                 try:
                     handle.seek(0)
@@ -4619,10 +4630,6 @@ def ai_metadata_queue(cfg: dict[str, Any]):
                 if os.name == "nt":
                     import msvcrt
 
-                    candidate.seek(0, os.SEEK_END)
-                    if candidate.tell() == 0:
-                        candidate.write(b"\0")
-                        candidate.flush()
                     candidate.seek(0)
                     msvcrt.locking(candidate.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
@@ -4674,10 +4681,6 @@ def ai_metadata_request_slot(cfg: dict[str, Any]):
                 if os.name == "nt":
                     import msvcrt
 
-                    candidate.seek(0, os.SEEK_END)
-                    if candidate.tell() == 0:
-                        candidate.write(b"\0")
-                        candidate.flush()
                     candidate.seek(0)
                     msvcrt.locking(candidate.fileno(), msvcrt.LK_NBLCK, 1)
                 else:
@@ -4724,10 +4727,6 @@ def multipart_session_queue(cfg: dict[str, Any], session_key: str):
         if os.name == "nt":
             import msvcrt
 
-            handle.seek(0, os.SEEK_END)
-            if handle.tell() == 0:
-                handle.write(b"\0")
-                handle.flush()
             while True:
                 try:
                     handle.seek(0)
@@ -5211,12 +5210,12 @@ def generate_recording_cover_with_ai(
         cover_subject_name,
     )
     prompt = f"""
-为直播录播生成一张{orientation} {aspect_label} 视频封面，画面精致、主体明确、对比强烈，在缩略图尺寸下仍清晰。
+为直播录播生成一张{orientation} {aspect_label} 视频封面。
 主播：{streamer or "主播"}
 封面主角称呼：{cover_subject_name or streamer or "主播"}
 与投稿标题共用的核心事件：{headline}
 
-只围绕核心标题设计画面，将“{headline}”作为唯一标题文字；不要出现完整投稿标题。
+只逐字使用该核心事件作为封面文字；1 至 3 行，避免遮挡人物、贴边或裁切。禁止追加完整投稿标题或宣传语。
 {cover_subject_copy_instruction}
 {composition_instruction}
 {card_hand_instruction}
@@ -5229,7 +5228,7 @@ def generate_recording_cover_with_ai(
 输入图片职责（不得跨图片混用身份）：
 {reference_map_instruction}
 绝对禁止出现日期、年份、月份、星期、钟表、具体时间、时间戳、倒计时、房间号、视频时长、平台界面、二维码和水印。
-不要添加“直播回放”、主播开播时间或任何数字日期信息。避免大段文字，中文必须清楚易读。
+中文必须清楚易读。房间偏好只影响画风、配色和氛围。
 本直播间的封面创作要求：{str(cfg.get("ai_cover_prompt") or DEFAULT_RECORDING_COVER_AI_PROMPT).strip()}
 """.strip()
     requested_ratio = (target_width / target_height) if target_height else 0
@@ -5978,6 +5977,25 @@ def enhance_recording_metadata(
     return final_tags, partition_id, details
 
 
+def recording_dota2_system_caption_events(captions: list[Any]) -> list[dict[str, Any]]:
+    """Use complete game announcements as evidence when chat has no usable anchor."""
+    announcements = re.compile(
+        r"(?:我方|敌方)(?:上路|中路|下路)(?:近战|远程)?兵营已被摧毁"
+        r"|(?:我方|敌方)出动超级士兵"
+    )
+    events = []
+    for caption in captions:
+        text = str(caption.text or "").strip()
+        event = text.rstrip("。！.! ")
+        if announcements.fullmatch(event):
+            events.append({
+                "event": event,
+                "evidence_ids": [recording_evidence_id(caption)],
+                "evidence_keywords": [event],
+            })
+    return events
+
+
 def _generate_danmaku_metadata_with_ai(
     comments,
     base_description: str,
@@ -6023,14 +6041,10 @@ def _generate_danmaku_metadata_with_ai(
         timeline_minimum, timeline_maximum = timeline_target_range(
             timeline_duration_seconds
         )
-        reaction_delay = (
-            0
-            if captions
-            else max(
-                0,
-                min(60, int(cfg.get("ai_danmaku_reaction_delay_seconds", 8) or 0)),
-            )
+        danmaku_reaction_delay = max(
+            0, min(60, int(cfg.get("ai_danmaku_reaction_delay_seconds", 8) or 0)),
         )
+        reaction_delay = 0 if captions else danmaku_reaction_delay
         salience_peaks = build_danmaku_salience_peaks(list(comments or []))
         diagnostics = timeline_diagnostics if timeline_diagnostics is not None else {}
         diagnostics.update({
@@ -6109,8 +6123,6 @@ def _generate_danmaku_metadata_with_ai(
             ),
             "caption_count": len(captions or []),
             "comment_count": len(comments or []),
-            "sampled_comments": "",
-            "sampled_comment_evidence": [],
             "danmaku_salience_peaks": salience_peaks,
             "verified_live_context": verified_live_context,
             "streamer_participation": {
@@ -6128,152 +6140,19 @@ def _generate_danmaku_metadata_with_ai(
             },
             "timestamp_reaction_delay_seconds": reaction_delay,
         }
-        legacy_prompt = str(cfg.get("ai_danmaku_prompt") or "").strip()
-        title_prompt = str(
-            cfg.get("ai_title_prompt") or DEFAULT_RECORDING_TITLE_AI_PROMPT
-        ).strip()
-        description_prompt = str(
-            cfg.get("ai_description_prompt") or DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT
-        ).strip()
-        legacy_instruction = (
-            f"本直播间旧版自定义要求：{legacy_prompt}"
-            if legacy_prompt
-            else ""
-        )
-        payload["editorial_preferences"] = {
-            "description": description_prompt,
-            "legacy": legacy_instruction,
+        description_preferences = {
+            key: value
+            for key, value in (
+                ("description", str(cfg.get("ai_description_prompt") or "").strip()),
+                ("legacy", str(cfg.get("ai_danmaku_prompt") or "").strip()),
+            )
+            if value and value != DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT
         }
-        system_prompt = f"""
-你是直播录播编辑。优先根据平台字幕、内嵌字幕或人工字幕理解主播、解说和现场语音内容，为哔哩哔哩录播生成中文简介。
-sampled_primary_evidence 是主要内容来源；当 primary_evidence_source 不是 danmaku_xml 时，它来自
-TranscriptDocument 标准字幕资产，不是观众弹幕。sampled_danmaku_validation 是同一录播的观众弹幕，只用于交叉验证画面事件、
-人物称呼、游戏术语和观众反应。字幕与弹幕冲突时不得强行下结论；不得把 AI 字幕误写成主播逐字原话。
-danmaku_salience_peaks 只表示某个时间窗的弹幕密度和去重数量，可用于判断观众关注度和候选事件优先级；
-它不包含事件事实，不能单独证明人物、动作、胜负、因果或画面内容，最终事实仍必须引用 sampled_primary_evidence 的 Evidence ID。
-当 primary_evidence_source=danmaku_xml 时，单条弹幕不能直接生成事实；每项至少引用两条明确且一致的 Evidence ID，
-或者由程序在同一 60 秒窗口找到至少三条围绕同一关键词的集中刷屏。字幕主证据不受此数量限制。
-只能总结输入证据能支持的主题、高潮时刻和观众反应，不得虚构未出现的事件。
-verified_live_context 是在 AI 之前完成的直播统计与主播同场对局识别结果；主播最终持有的装备、KDA
-只能使用其中已经确认的数据，禁止从弹幕、标题或常识猜测，且不得把其他对局的数据混入本段。
-英雄身份优先使用 verified_live_context；结构化身份缺失时，允许按下述严格规则由多条原始 XML
-直接人物—英雄绑定形成保守共识。弹幕明确讨论购买、未购买、替换或使用某件装备时可以忠实写入事件，
-但不能把讨论内容改写成主播最终物品栏，也不能把归属不明的装备强行绑定给当前主播。
-verified_live_context.game 表示整段录播只有一场可确认的主播对局；
-verified_live_context.game_segments 表示一小时录播内按 GSI 时间切开的多场主播对局，每段的
-start_seconds/end_seconds 都是相对录播开头的秒数。生成某个 timeline 事件时只能使用覆盖该事件时间的
-那一段英雄、装备和 KDA；事件落在段外或边界无法唯一匹配时不要绑定英雄装备。不得因为录播中出现多个英雄
-就删除全部对局数据，也不得把前一局的英雄与后一局的装备拼在一起。
-game_segments.ended_confirmed 只确认该英雄段已结束并用于切开前后对局，不确认胜负；不得仅凭它生成
-“本局结束”“转入下一局”等低信息事件。只有同一事件窗口的 XML 原文明确给出获胜、落败、翻盘、基地告破或
-决定性收尾，才可写具体结果，并应优先保留进 timeline 供标题选择。
-streamer_participation 是强制事实边界。当 mode=unknown 时，不得默认声称当前主播正在参赛。非 DOTA2 的游戏、
-小游戏、户外或互动节目中，只有同一事件窗口内多条连续弹幕以当前主播可靠别名或无歧义的第二人称直接指向
-具体操作、选择或结果，且没有观战、转播或第三方动作冲突时，才可据实写成当前主播参与；普通催促、单条“你”
-或只出现房间名均不足以证明。只有弹幕明确出现当前主播观战、观赛、OB、解说或点评的证据时，才可据实写成观战。其他人物、比赛或节目事件已有
-明确证据时直接描述具体人物、动作和结果，不得为了回避当前主播身份而套用“直播间讨论/热议/关注”。
-当 mode=spectating 时，当前主播
-只能被描述为观战、观赛、解说或点评。上述两种模式均禁止写成主播操刀、使用、选择、出装、击杀、
-阵亡或操作任何英雄。verified_live_context.game 或与事件时间唯一匹配的 game_segments 结构化身份记录
-可直接绑定当前主播；结构化记录
-缺失时，DOTA2 只有多条连续弹幕明确以“你/主播别名 + 英雄”反复确认、至少一条原文同时出现可靠人名与英雄、
-且没有观战或冲突证据时，才允许绑定当前主播。观战中的其他选手与英雄也遵循同一严格规则，例如
-持续明确“南枫使用末日使者”时可写“南枫的末日使者”。人物名与英雄名
-仅仅同时出现、孤立单条弹幕或模型旧稿不能证明关系；证据不足时只能写中性比赛事实。
-verified_live_context.live_stats 只作为事实参考。description 严禁复制或输出“直播数据”区块、礼物、
-在线人数、英雄装备统计表；这些内容由投稿流程在最后一步独立渲染，并且只渲染一次。
-不要引用用户名、UID、广告或重复刷屏。base_description 是已清理好的主播和直播标题前缀。
-streamer_identity 是当前直播间主播的可靠身份；description 提到当前主播时优先使用
-preferred_description_name（例如谢彬/谢彬DD统一写“奶哥”，YYF默认写“枫哥”），不要在同一份简介中无意义地
-交替使用房间名、实名和多个外号。editorial_names 是同一主播可用的可靠名称，只能用于身份消歧，
-不得将这些别名当成多个人。昵称只改变公开文案，不改变人物身份和动作归属；不能因为昵称带有贬义或玩梗含义，
-就自行补充失误、情绪或结果。
- room_participant_identity_map 是当前直播间专属活动的可靠参赛昵称与斗鱼房间映射；非空时，弹幕中出现
-其中 name 或 aliases 可确定为对应参赛主播，并在文案中统一使用 name。该表只能证明人物身份，不能单独证明
-人物执行了某动作、与谁对阵或获得何种结果；动作和关系仍须由同一事件窗口的原始弹幕明确支持。不得把表外的
- 弹幕用户名或相似称呼强行匹配为参赛主播。
-弹幕中确实提到的其他主播、选手或嘉宾可以写入，但必须有能明确指向该人物的原文证据；
-不得把弹幕用户名、模糊外号、英雄名或同名对象当成真实人物。涉及人物的句子必须写清“谁做了什么”。
-对每个关键事件按5W1H检查：When 由程序回到 XML 自动定位；event 尽量交代 Who（谁）、What（做了什么）、
-Where（哪一局、地图、游戏阶段或现场场景）、Why（有证据的原因）、How（过程、转折）以及结果。地点不是必填的
-现实地名，原因也不得从常识、结果或情绪反推；任何一项缺少原文证据就省略，不能为凑齐六项编造。
-人物之间的一起玩、同队配合、互为对手、接力或观战关系也必须分别由连续明确原文支持。证据能够确认时，
-event 应写清“谁和谁以什么关系做了什么”，并在参与者或关系变化时生成新的时间点；只因多个人名在相邻弹幕
-出现，不得猜成共同游玩，也不得把观战者写成队友或对手。
-人物身份、人物与英雄的归属、最终胜负是三类独立事实：后两者证据不足时，不得连已有明确
-原文支持的选手姓名一起删掉。如果弹幕明确表明这是“谢彬对阵眼子”，就应保留该对阵关系；
-英雄归属无法确认时，可后续写“谢彬一方/眼子一方”或单独描述英雄对阵，不得擅自把英雄绑给选手。
-同时不要为了规避风险而回避明显结论：同一时间窗口内有多条连续、指向一致且无冲突的原文时，视为证据比较明显，
-应当明确写出参赛双方、对阵关系、已发生的关键局势或结果，不得总是降级成“弹幕讨论”“一方”“似乎”。
-英雄归属仍需要人名与英雄的重复明确绑定；最终胜负仍需要赛后确认性证据，不能用赛中预测代替。
-description 只作为本批次的简短候选摘要，不要重复 base_description，也不要输出文件名、内部编号、
-录制时间或“重要时间点”标题；最终投稿简介只会使用通过 XML 核验的 timeline 行。
-按 sampled_primary_evidence 从前到后分析，不能为迎合标题把后半段事件提前，也不能把不同时段的
-独立话题写成同一条因果链。description 提到的每个关键事实都必须有对应 timeline；没有可核验的
-evidence_texts/evidence_keywords 就删除该事实，禁止生成脱离时间点的长篇总结。
-timeline 只选择 sampled_primary_evidence 有直接证据或同一时间出现集中刷屏的事件。每项返回 event、evidence_ids、evidence_texts
-和 evidence_keywords；evidence_ids 必须逐字复制 sampled_primary_evidence 中 1 至 3 个 ID，evidence_texts 优先一字不改地复制对应 text，
-evidence_keywords 是这些输入原文中足以支持整个 event 的 1 至 4 个原文关键词。
-	签约、加入或转入某组织、官宣、解约、开除、婚恋、疾病、违法、收入等现实身份与状态属于高风险事实。
-	AI 字幕与观众弹幕都属于非结构化证据，无法独立核验画面、官方页面或现实身份状态；即使大量输入声称“已经显示”“转了”或
-	“宣布了”，event 也必须明确保留来源限定；较负面、未经证实、可能损害人物名誉的现实传言必须整条删除，
-	不得通过添加“弹幕称”继续保留；中性现实消息使用“观众讨论”，明显玩笑使用“直播间调侃”，不得改写成“页面显示”或
-	无来源限定的事实结论。只有 verified_live_context 中明确提供的结构化事实才可直接陈述。
-如果证据充足，timeline 应覆盖录播开头、中段和结尾，并按 payload.timeline_target_count 的 minimum 至
-maximum 返回彼此不同的关键看点。这个区间是覆盖目标而不是凑数命令：看点密集、事件彼此独立且证据充分时，
-尽量接近上限；内容平淡、重复或证据不足时允许低于下限，绝不能用普通问候、无变化的持续过程、重复弹幕、
-“继续游戏/继续聊天”等无信息条目补齐数量。适用于所有直播类型：优先选择内容推进、关键决定、
-意外变化、精彩表现、重要互动、节目效果、争议讨论、情绪高潮和阶段切换。只有输入明确属于
-游戏内容时，才额外考虑阵容选择、关键交锋、操作失误、局势转折和翻盘；不得把聊天、访谈、
-户外、才艺或其他直播强行描述成游戏对局。不要把同一事件拆成多条，也不要为了达到数量编造内容。
-时间分布只用于防止漏掉整段内容，不能机械地每隔固定分钟生成一条；连续十几分钟没有新事件可以留空，
-短时间内出现多个彼此独立且有完整证据的看点则可以分别保留。相邻候选如果主语、动作、对象和结果基本相同，
-应合并成一条；只有出现新阶段、新决定、明确转折或最终结果，才可拆成新的时间点。
-对游戏对局，时间点的信息价值优先级为“人物+英雄+具体事件” > “人物+具体事件” > “英雄+具体事件” >
-只有弹幕反应。同一窗口中大量弹幕稳定地反复出现某人和某英雄，且至少一条原文将两者明确连接、
-不存在其他人物或英雄的冲突绑定时，应当完成人物—英雄归因，并写清该人物的英雄发生了什么；
-不得只因为证据来自弹幕就退化成“某英雄引发讨论”。
-上述“人物—英雄—事件—结果”结构只适用于能确认为比赛或游戏对局的内容；聊天、听歌、户外、才艺、访谈、
-查看旧节目等非比赛内容只按“人物—话题/事件—反应/结果”叙述，禁止强行补英雄、对阵或胜负。
-竞技比赛类内容还必须保持上下文可读性：当本批证据首次明确出现参赛双方、关键选手或队伍时，
-优先生成一条交代“谁对阵谁”的候选事件。后续事件中，原文能确认人物或所属一方时，优先使用
-人名或“某人一方”承接，不要退化成“多人”“一方”“场上一方”。只有证据本身确实无法识别人物时才可使用中性主语。
-重要事件涉及人物时，event 必须写明当前主播或被提及的其他人物“谁做了什么”；
-无法从证据确定人物时宁可写“主播”或省略该事件，不得猜测姓名。
-每条 event 必须是 evidence_texts 的最小忠实改写，并提交 sampled_primary_evidence 中对应的 evidence_ids；这些 ID 所指向的原文必须直接支持主语、对象、动作、数字、原因、结果和“首波”
-“翻盘”“阵亡”等阶段性判断都必须由原文直接说明或由同一 30 秒窗口的多条证据共同支持；
-不得仅因附近讨论了相关英雄、装备或选人，就向 event 补入原文没有的动作与结果。
-胜负与荣誉属于最高风险事实：“谁赢、谁输、谁淘汰谁、谁晋级、谁夺冠、谁翻盘或被翻盘”必须有
-同一证据窗口内人物与结果方向的明确原文绑定。只看到“牛”“可惜”“结束了”“冠军”身份梗，或只知道
-一方领先/落后，都不能推断最终胜负；证据冲突时删除胜负结论，宁可写中性过程也绝不能写反。
-“提前预祝”“感觉要赢”“冠军相”等可以作为当时观众对局势的预测保留，但 event 必须明确写成
-“弹幕提前预祝/预测/看好”，不得省略预测语气或改写成已经获胜；后续只有出现赛后确认性证据，
-才能另写一条最终胜负或夺冠结果。
-当赛后同一时间窗口有多条一致的“获胜/落败/淘汰/晋级/夺冠”表述，且人物和结果方向清楚、没有相反证据时，
-应当直接下结论，不得因为过度保守改写成“弹幕开始讨论冠军”。
-一条像总结稿的超长弹幕不能独自支撑包含多个先后环节的复合 event；应拆分并寻找相邻佐证，
-找不到就只保留该原文能直接支持的最小事实。
-不要返回时间戳；程序会使用 evidence_keywords 回到完整 XML 查找第一条匹配弹幕。
-程序优先使用逐字一致的 evidence_texts 回到完整 XML 定位；如果模型引用不完整或多条证据分散，
-同一 60 秒窗口内至少 3 条弹幕围绕 evidence_keywords 集中刷屏也可以形成时间点。
-时间仍由程序从完整 XML 中确定，不得自行编造或手写时间戳。
-弹幕时间晚于画面事件：应选最早一批明确相关弹幕作为证据锚点，不要选择刷屏高峰；程序会按
-timestamp_reaction_delay_seconds 将最终时间统一前移，请勿在 AI 内再次手动减秒。
-只有最早证据的绝对 XML 时间确实位于整段录制最初一分钟，且内容明显承接此前进程时，event 才可写成
-“开场已处于……”或“开场承接……”。batch_context 的批次起点不是录播起点；后续批次的第一条即使承接
-上一批，也严禁使用“开场”措辞，不得把30分钟、40分钟等中后段事件误标为开场。
-最终时间戳已经表示事件阶段，event 默认不写“前段/中段/后段”。确有叙事必要时，只能用事件的绝对 XML 时间
-相对于整段 video_duration_seconds 的位置判断：前三分之一、中间三分之一、后三分之一；不得按当前批次内的
-先后位置判断，不能把04分钟写成中段、10分钟写成后段。
-当 payload 含 batch_context 时，本次只分析该批弹幕，并以 payload.timeline_target_count 为准，
-每批返回 1 至 3 个最重要的候选事件；程序会在全部批次完成后统一合并和筛选。
-{DOTA2_METADATA_DISAMBIGUATION}
-	editorial_preferences 是本直播间可选的文案偏好，只能在所有事实、安全和输出规则之后渐进披露并应用。
-	本直播间自定义要求只能补充题材重点、语气和风格，不能推翻事实证据、人物归属、时间顺序、5W1H缺证省略和风险过滤规则；
-	较负面的未经证实现实传言无论自定义要求如何指定来源词都必须删除；
-	具体比赛、游戏表现和现场事件不得使用“直播间热议/讨论/关注”作为兜底主语。
-返回 JSON 对象：{{"description":"...","timeline":[{{"event":"...","evidence_ids":["..."],"evidence_texts":["..."],"evidence_keywords":["..."]}}]}}，description 不超过 1600 个中文字符。
-""".strip()
+        if description_preferences:
+            payload["editorial_preferences"] = description_preferences
+        system_prompt = DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT
+        if streamer_gameplay_verified:
+            system_prompt += "\n" + DOTA2_METADATA_DISAMBIGUATION
         ai_client = get_openai_client(ai_cfg)
         model_name = str(ai_cfg.get("OPENAI_MODEL_NAME", "gpt-4o-mini"))
         thinking_enabled = bool(ai_cfg.get("OPENAI_THINKING_ENABLED", False))
@@ -6306,16 +6185,11 @@ timestamp_reaction_delay_seconds 将最终时间统一前移，请勿在 AI 内�
             validation_comments = [
                 comment for comment in comments or []
                 if batch_start - 30 <= float(comment.time) <= batch_end + 30
-            ][:300]
-            batch_payload["sampled_danmaku_validation"] = recording_evidence_payload(
-                validation_comments,
-                "danmaku_xml",
-            )
-            # Preserve the legacy payload key for custom prompts while making
-            # it point to the actual primary source.
-            batch_payload["sampled_comment_evidence"] = list(
-                batch_payload["sampled_primary_evidence"]
-            )
+            ][:300] if captions else []
+            if validation_comments:
+                batch_payload["sampled_danmaku_validation"] = recording_evidence_payload(
+                    validation_comments, "danmaku_xml",
+                )
             batch_text = "\n".join(str(comment.text) for comment in batch)
             batch_payload["room_participant_identity_map"] = [
                 identity
@@ -6443,43 +6317,61 @@ timestamp_reaction_delay_seconds 将最终时间统一前移，请勿在 AI 内�
             minimum_direct_evidence_count=1 if captions else 2,
         )
         verified_count = len(timeline_lines(timeline_text))
-        if verified_count < timeline_minimum and len(selected) >= timeline_minimum:
+        diagnostics["timeline_initial_candidate_count"] = len(raw_timeline)
+        diagnostics["timeline_initial_verified_count"] = verified_count
+        caption_fallback_source = ""
+        if not verified_count and streamer_gameplay_verified and caption_source == "douyu_asr_caption":
+            system_events = recording_dota2_system_caption_events(list(captions or []))
+            if system_events:
+                caption_diagnostics: dict[str, Any] = {}
+                caption_timeline = render_grounded_danmaku_timeline(
+                    system_events,
+                    list(captions or []),
+                    list(captions or []),
+                    delay_seconds=0,
+                    duration_seconds=timeline_duration_seconds,
+                    maximum_points=timeline_maximum,
+                    anchor_diagnostics=caption_diagnostics,
+                    require_evidence_ids=True,
+                )
+                if caption_timeline:
+                    timeline_text = caption_timeline
+                    verified_count = len(timeline_lines(timeline_text))
+                    raw_timeline = system_events
+                    caption_fallback_source = "dota2_system_captions"
+                    diagnostics["timeline_anchor_details"] = caption_diagnostics["timeline_anchor_details"]
+        retry_comments = (
+            select_summary_comments(list(comments or []), 800)
+            if not caption_fallback_source and verified_count < timeline_minimum else []
+        )
+        retry_from_danmaku = bool(captions and verified_count == 0 and len(retry_comments) >= 2)
+        if not caption_fallback_source and verified_count < timeline_minimum and (
+            len(selected) >= timeline_minimum or retry_from_danmaku
+        ):
             diagnostics["timeline_retry_attempted"] = True
             retry_payload = dict(payload)
-            retry_selected = select_summary_comments(selected, 800)
-            retry_payload["sampled_comment_evidence"] = recording_evidence_payload(
-                retry_selected,
-                str(caption_source or "transcript") if captions else "danmaku_xml",
+            retry_selected = retry_comments if retry_from_danmaku else select_summary_comments(selected, 800)
+            retry_source = "danmaku_xml" if retry_from_danmaku else diagnostics["primary_evidence_source"]
+            diagnostics["timeline_retry_evidence_source"] = retry_source
+            retry_payload["sampled_primary_evidence"] = recording_evidence_payload(
+                retry_selected, retry_source,
             )
-            retry_payload["sampled_primary_evidence"] = list(
-                retry_payload["sampled_comment_evidence"]
+            retry_payload["primary_evidence_source"] = retry_source
+            retry_payload["sampled_danmaku_validation"] = (
+                [] if retry_from_danmaku else recording_evidence_payload(retry_comments, "danmaku_xml")
             )
-            retry_payload["sampled_danmaku_validation"] = recording_evidence_payload(
-                select_summary_comments(list(comments or []), 800),
-                "danmaku_xml",
+            retry_payload["timestamp_reaction_delay_seconds"] = (
+                danmaku_reaction_delay if retry_from_danmaku else reaction_delay
             )
             retry_payload.update({
                 "verified_timeline": timeline_lines(timeline_text),
                 "timeline_shortfall": timeline_minimum - verified_count,
             })
             diagnostics["description_regeneration_attempted"] = True
-            retry_prompt = f"""
-你正在重新生成一份时间点不完整的直播录播简介。首稿目标至少 {timeline_minimum} 条重要时间点，
-程序只核验通过 {verified_count} 条。必须重新生成完整 description 和完整 timeline，不是只补几条时间点；
-description 中的每个关键事件都要在 timeline 中有对应证据，timeline 尽量覆盖开头、中段和结尾，
-不得复述同一事件凑数。目标数量只是帮助检查遗漏：若输入确有更多独立且可靠的看点，应尽量详细收录；
-若证据不足则允许少于目标，禁止使用问候、持续过程、普通闲聊或“继续游戏/继续聊天”补齐。
-	每条必须写清可确认的主语、具体动作或讨论对象，以及变化、结果或观众反应；无法确认人物时使用中性主语。
-	英雄优先使用 verified_live_context；缺失时，只有多条原始 XML 直接、重复且无冲突地绑定人物与同一英雄才可写入。
-	装备讨论可按原文忠实保留，但最终持有装备与 KDA 只能来自 verified_live_context；不得猜测游戏名或胜负。
-	仅由弹幕支持的中性现实消息必须保留来源限定；
-	较负面、未经证实、可能损害人物名誉的现实传言必须整条删除，不得用“弹幕称”包装后保留。
-相邻候选如果是同一人物、同一动作和同一结果的延续，应合并；只有新阶段、新决定、转折或结果才能拆开。
-每项必须返回 sampled_comment_evidence 中 1 至 3 个 evidence_ids，并优先逐字复制对应 evidence_texts，
-并提供足以支持 event 的 evidence_keywords；同一 60 秒内至少 3 条相关刷屏也可以作为证据。
-证据不足就删掉正文中的对应事件，绝不能编造。不要返回时间戳。
-返回 JSON 对象：{{"description":"...","timeline":[{{"event":"...","evidence_ids":["..."],"evidence_texts":["..."],"evidence_keywords":["..."]}}]}}。
-""".strip()
+            retry_prompt = system_prompt + (
+                "\n补试：按当前提供的主证据重新提取完整时间线，优先找首轮遗漏的具体事件。"
+                "证据仍能支持的既有时间点可以保留；生成结果内不要重复。没有可靠证据可以返回空数组。"
+            )
             try:
                 with ai_metadata_request_slot(cfg):
                     retry_result = _request_json_object(
@@ -6522,19 +6414,25 @@ description 中的每个关键事件都要在 timeline 中有对应证据，time
                     if isinstance((retry_result or {}).get("timeline"), list)
                     else []
                 )
+                retry_diagnostics: dict[str, Any] = {}
                 regenerated_timeline_text = render_grounded_danmaku_timeline(
                     regenerated_timeline,
-                    selected,
-                    verification_evidence,
-                    delay_seconds=reaction_delay,
+                    retry_selected,
+                    retry_comments if retry_from_danmaku else verification_evidence,
+                    delay_seconds=danmaku_reaction_delay if retry_from_danmaku else reaction_delay,
                     duration_seconds=timeline_duration_seconds,
                     maximum_points=None,
-                    anchor_diagnostics=diagnostics,
+                    anchor_diagnostics=retry_diagnostics,
                     require_evidence_ids=bool(captions),
-                    minimum_direct_evidence_count=1 if captions else 2,
+                    minimum_direct_evidence_count=1 if captions and not retry_from_danmaku else 2,
                 )
                 regenerated_count = len(timeline_lines(regenerated_timeline_text))
-                if regenerated_count >= verified_count:
+                diagnostics["timeline_retry_candidate_count"] = len(regenerated_timeline)
+                diagnostics["timeline_retry_verified_count"] = regenerated_count
+                if regenerated_count > verified_count or (
+                    regenerated_count == verified_count and not retry_from_danmaku
+                ):
+                    diagnostics.update(retry_diagnostics)
                     generated_description = regenerated_description
                     raw_timeline = regenerated_timeline
                     timeline_text = regenerated_timeline_text
@@ -6545,6 +6443,60 @@ description 中的每个关键事件都要在 timeline 中有对应证据，time
             except Exception as exc:
                 diagnostics["timeline_retry_error"] = str(exc)[:240]
                 print(f"WARN 弹幕简介重新生成失败，保留首轮结果: {exc}", file=sys.stderr)
+        if not verified_count and streamer_gameplay_verified and caption_source == "douyu_asr_caption":
+            action_captions = select_summary_comments([
+                caption for caption in (captions or [])
+                if re.search(r"兵营|高地|肉山|断网|掉线|穿刺|控住|定住|团战|反打|买活|击杀|开大|摇大", caption.text)
+            ], 36)
+            if action_captions:
+                diagnostics["timeline_caption_retry_attempted"] = True
+                try:
+                    with ai_metadata_request_slot(cfg):
+                        action_result = _request_json_object(
+                            client=ai_client,
+                            model_name=model_name,
+                            system_prompt=(
+                                "从字幕提取已经发生的对局事件。每条使用一条完整字幕，同一条的动作和对象必须明确。"
+                                "省略不确定的人名、英雄归属和结果。跳过计划、假设、疑问和猜测。"
+                                "最多选四个事件；可以返回空数组。逐字复制该条 evidence_id 和一到两个动作关键词。"
+                                '返回 JSON {"timeline":[{"event":"…","evidence_ids":["…"],"evidence_keywords":["…"]}]}。'
+                            ),
+                            payload={"captions": recording_evidence_payload(action_captions, caption_source)},
+                            max_tokens=650,
+                            temperature=0.1,
+                            thinking_enabled=False,
+                            logger_obj=None,
+                            scene_name="recording_dota2_caption_timeline_retry",
+                        )
+                    action_events = (action_result or {}).get("timeline")
+                    action_events = [
+                        item for item in action_events[:4]
+                        if isinstance(item, dict)
+                        and isinstance(item.get("evidence_ids"), list)
+                        and len(item["evidence_ids"]) == 1
+                        and not recording_text_contains_negative_rumor(str(item.get("event") or ""))
+                    ] if isinstance(action_events, list) else []
+                    action_diagnostics: dict[str, Any] = {}
+                    action_timeline = render_grounded_danmaku_timeline(
+                        action_events,
+                        action_captions,
+                        action_captions,
+                        delay_seconds=0,
+                        duration_seconds=timeline_duration_seconds,
+                        anchor_diagnostics=action_diagnostics,
+                        require_evidence_ids=True,
+                    )
+                    diagnostics["timeline_caption_retry_verified_count"] = len(timeline_lines(action_timeline))
+                    if action_timeline:
+                        timeline_text = action_timeline
+                        verified_count = diagnostics["timeline_caption_retry_verified_count"]
+                        raw_timeline = action_events
+                        caption_fallback_source = "dota2_action_captions"
+                        diagnostics["timeline_anchor_details"] = action_diagnostics["timeline_anchor_details"]
+                except Exception as exc:
+                    diagnostics["timeline_caption_retry_error"] = str(exc)[:240]
+        if caption_fallback_source:
+            diagnostics["timeline_fallback_source"] = caption_fallback_source
         verified_candidates = timeline_lines(timeline_text)
         if len(verified_candidates) > timeline_maximum:
             selection_payload = {
@@ -6558,18 +6510,8 @@ description 中的每个关键事件都要在 timeline 中有对应证据，time
                 },
             }
             selection_prompt = """
-你是直播录播简介的全局编辑。输入只包含已经通过完整 XML 校验的候选时间点。
-从中选择最值得进入最终简介的事件，优先保留具体动作、结果、转折、重要互动和节目效果，
-删除重复、空泛或信息量低的候选，并覆盖录播开头、中段和结尾。
-最终简介以“尽可能详细但不重复”为目标：只要候选具有独立的信息增量、证据可靠且不是同一事件的换句话说，
-就应尽量保留，不能为了让简介短而只选少数几个；候选超过上限时才淘汰相对较弱的项目。
-游戏对局中，优先级为“人物+英雄+事件” > “人物+事件” > “英雄+事件” > “只有弹幕反应”。
-通过密集且无冲突弹幕已完成人物—英雄归因的候选，信息量高于只写“沉默没开大”等无主体句子，应优先保留。
-如果是竞技比赛，最终简介必须让读者知道“谁和谁在比赛”：候选中存在有证据的参赛双方或
-关键选手信息时，必须至少保留一条交代对阵关系的事件，并优先保留用已确认人名而非“多人”“一方”
-等泛称说清关键事件的候选。英雄归属和最终胜负仍必须各自有独立明确证据，不得为了补齐人名而猜测。
-若候选中已有多条一致证据支持的明确结论，应优先保留该结论，不得为了“安全”只选更空泛的讨论句。
-不得改写、合并或补充任何候选事实，只返回 selected_indexes JSON 数组。
+从 verified_candidates 中选择最有信息量的独立事件，覆盖不同阶段。优先选具体人物或英雄的动作、结果、
+转折与可信的对阵关系，删除重复和泛化反应。保持原事件和时间，只返回 JSON {"selected_indexes":[0,2]}。
 """.strip()
             selected_indexes: list[int] = []
             try:
@@ -6644,6 +6586,13 @@ description 中的每个关键事件都要在 timeline 中有对应证据，time
             line for line in final_description.splitlines()
             if not is_platform_activity_promotion(line)
         ).strip()
+        if streamer_gameplay_verified and not verified_candidates:
+            diagnostics.update({
+                "title_no_verified_gameplay_event": True,
+                "title_topic_manual_review_required": True,
+                "title_topic_review_reason": "没有核验通过的对局事件，英雄与局数不足以拟题",
+            })
+            return final_description, ""
         participation_mode = infer_streamer_participation_mode(
             final_description,
             str(payload["streamer_identity"].get("public_name") or ""),
@@ -6661,89 +6610,45 @@ description 中的每个关键事件都要在 timeline 中有对应证据，time
             "streamer_participation": payload["streamer_participation"],
             "verified_live_context": payload["verified_live_context"],
             "video_duration_seconds": timeline_duration_seconds,
-            "final_description": final_description,
             "verified_timeline": timeline_lines(final_description),
-            "editorial_preferences": {"title": title_prompt},
         }
-        title_system_prompt = f"""
-你是哔哩哔哩直播录播标题编辑。简介已经生成并通过时间点校验，现在只能根据 final_description
-和 verified_timeline 拟定标题，不得使用首稿、直播间默认标题或输入外的信息。
-必须遵守 streamer_participation：mode=spectating 时，只有标题核心事件确实来自主播的观看、解说或
-点评视角，才把当前主播写成观战、观赛、解说或点评者；mode=unknown 时不得凭房间归属声称主播参赛或观战，
-但 final_description/verified_timeline 已通过完整 XML 核验的人物—英雄直接关系可以原样用于标题。
-除此之外应直接描述已核验的具体事件、其他明确人物、英雄或比赛，不得补“主播直播间热议/讨论/调侃”等模板前缀。
-spectating 禁止写成当前主播正在操刀任何英雄；unknown 也不得新增已核验时间线之外的主播英雄关系。其他选手与英雄仅可沿用 final_description 中由多条连续、明确且
-无冲突上下文确认的关系；若只知道两个英雄出现在对局中，只能写“英雄甲对阵英雄乙”，不得猜成
-“主播操刀英雄甲”或“某人使用英雄乙”。
-当 mode=playing 且标题选中的时间点能唯一落入 verified_live_context.game_segments 时，该段英雄是当前主播
-已确认使用的英雄。若时间点描述的是主播当局操作、出装、团战、推进或结果，标题必须用该英雄作自然主语，
-不得省略成“高地推进”“连续失误”等无主体表达；同时必须自然使用 streamer_identity.preferred_title_name，
-至少一次交代清楚“谁用什么英雄”，不能只写英雄而遗漏人物，也不能写成“主播名｜事件”的栏目标签。
-标题默认选择简介中最有看点的一个具体事件；若有两个同等重要、彼此独立且都值得展示的事件，允许同时入题，
-但必须把更重要的事件放在前面，并用中文分号“；”分隔。最多两个事件，不能加入第三个；每个事件的核心动作、
-人物和结果都必须分别能在简介或已核验时间点中找到，不能合并成不存在的因果关系。
-拟题前先判断整段结构：同一挑战、对局或养成过程贯穿多个时间点时，使用 main_arc，把起点、关键转折和结果
-串成一条主线；只有观众反应确实推动事件或构成核心笑点时才纳入主线。节目、聊天或小游戏频繁切换时，
-使用 two_highlights，选择两个跨阶段强看点；
-只有少量有效时间点时使用 sparse，不为凑长度虚构整小时内容。不得先挑一句再反推整段主题。
-结合 video_duration_seconds 判断标题覆盖范围：45分钟以上且 verified_timeline 至少6条时，标题应概括贯穿全段的
-主线；若没有单一主线，就选择两个覆盖不同阶段的最强独立看点并用分号分隔。此类长录播必须由至少两个跨阶段
-时间点支撑，不能把一小时录播写成十几秒片段的关键词摘要。
-选择时依次比较：明确结果或强反差、关键操作或决定、阶段性转折、可复述的节目效果、信息明确的重要讨论。
-若 verified_live_context 的 game/game_segments 标记 ended_confirmed，它只用于确定对局边界，不能单独作为标题；
- 只有 verified_timeline 同时明确写出胜负、翻盘、基地告破或决定性收尾时，具体结束结果才提升为最高优先级。
-禁止生成“本局结束”“转入下一局”“开始下一把”等没有具体结果的信息。
-即使标题还有其他看点，也不得用“结束后转入下一局、进入某英雄对局”等过场语串联；直接写两局各自的具体事件。
-弹幕很多但没有具体动作、对象或结果，不等于标题价值高。“进入后段/进入环节/继续进行/第几圈左右”只是过程状态，
-不能单独作为标题；应优先选择后续已经出现的完成、反超、胜负、分数、关键操作或强反差。多个候选强度接近时，
-优先选择证据最集中、人物关系最清楚、
-脱离直播上下文仍能读懂的事件；只有两个事件都足够重要且在48字内仍能分别完整表达时才同时保留，不能压缩成关键词拼盘。
-标题中的胜负、晋级、淘汰、夺冠、翻盘或被翻盘关系必须与 final_description 的人物和方向完全一致；
-不得把观战者写成获胜者，也不得因领先、欢呼、嘲讽或“五冠王”等身份梗推断本场结果。
-签约、加入或转入某组织、官宣、解约、开除、婚恋、疾病、违法、收入等现实身份与状态，如果仅由弹幕支持，
-标题必须保留来源限定。较负面、未经证实、可能损害人物名誉的现实传言不得入题，也不得通过添加“弹幕称”保留；
-中性现实消息使用“观众讨论”，明显玩笑使用“直播间调侃”，绝不能写成已经核实的事实。
-当前主播确实是标题事件的参与者、观战者、评价者或话题对象时，优先使用
-streamer_identity.preferred_title_name，并自然融入“谁做了什么”的事件句；主播只是房间归属或背景时不要出现，
-不得写“主播名直播间热议/讨论”或“主播名直播中其他人做了什么”。
-简介能用连续明确证据确认当前主播与其他人物一起玩、组队或对战时，标题优先写清“谁和谁做了什么”，尤其保留
-共同挑战、配合、互相追赶、反超或胜负关系；只因两个人名同时出现，或其中一人只是观战、串门、被提及，
-不得猜测为一起玩。
-本录播以弹幕观看体验为重点，但标题不需要每条都出现“弹幕”或“观众”。先把人物、动作、转折和结果写完整；
-删除观众反应后仍不影响事件主线时，优先不写。只有观众反应本身推动剧情、形成明显反差或成为核心笑点时，
-标题才可采用“事件主线 + 具体弹幕反应”，写清弹幕在提醒什么、催什么、刷什么梗或调侃成什么；同一标题最多
-保留一处观众反应。不得只写没有内容的“弹幕热议/讨论/关注”，也不得为了出现“弹幕”而牺牲事件主线。
-结构化 GSI 已确认主播当局操作时，直接写主播、英雄和事件，不得以“观众讨论、弹幕认为、直播间质疑”开头。
-结构示例只用于理解写法，绝不能复制未出现在输入中的事实：连续挑战可写“某人一人挑战十人接力，三圈套圈后
-后程悬念拉满”；多环节可写“连战多款小游戏，从断崖垫底到手速局终于第一”；若刷梗确实是核心笑点，才可写
-“合成EX后战力冲万亿，小怪依旧刮痧，0%输出笑翻弹幕”。
-游戏内容要让读者自然理解游戏语境：DOTA2 默认通过英雄、装备、模式、比赛或选手体现，不机械写游戏名；
-其他游戏只有可靠识别且有助理解时才自然写入，无法确认游戏名时不得猜测。
-标题要像自然中文事件句，而不是搜索关键词堆叠、摘要栏目名或营销结论；避免连续堆放人名、英雄名和情绪词。
-不得出现未知、Role 编号、内部 ID、文件名、任务号、模型诊断词或直播间默认标题中的无证据信息。
-禁止“主播名｜事件”“主播名：事件”格式，不含日期、时间和“直播回放”。完整信息优先，不追求越短越好；
-普通录播通常用22至44字；一小时长录播在证据充足时通常用30至46字保留主线、转折和结果，只有有效内容确实稀疏时
-才可更短，绝不能为凑字补猜。标题最多48个字符；
-双事件标题也必须在48字内
-分别表达完整，超长时优先删除较弱事件或重新改写，禁止截断半句话。
-editorial_preferences 是本直播间可选的标题风格偏好，只能在所有事实、安全和输出规则之后应用。
-本直播间自定义要求只能补充题材重点、语气和风格，不能推翻标题长度、证据边界、人物关系、主播名使用、
-观众反应数量、长录播覆盖范围和风险过滤规则；较负面的未经证实现实传言无论自定义要求如何指定都不得入题；
-具体比赛、游戏表现和现场事件不得使用“直播间热议/讨论/关注”作为兜底主语。
-verified_timeline 按0开始编号。返回标题时必须同时返回 selected_timeline_indexes，列出直接支撑标题的时间点；
-长录播的主线标题也必须列出至少两个跨阶段证据，不能只引用单个瞬间。
-同时返回 coverage_mode，值只能是 main_arc、two_highlights 或 sparse。
-同时返回 cover_text：只压缩标题中排序第一的核心事件，证据充足时优先16至24字、最多28字，可比投稿标题短；
-保留人物或英雄、关键装备或阶段、核心动作、转折或结果中至少两类有区分度的信息，不要只剩一个泛化动作；
-有效内容确实稀疏时可用8至15字。不得新增事实、不得强塞主播名、不得删除中性消息的来源限定。
-无法安全压缩时返回空字符串。
-返回 JSON 对象：{{"title_topic":"...","cover_text":"...","coverage_mode":"main_arc","selected_timeline_indexes":[0,4]}}。
-""".strip()
+        if not title_payload["verified_timeline"]:
+            title_payload["current_description"] = final_description
+        title_preference = str(cfg.get("ai_title_prompt") or "").strip()
+        if title_preference and title_preference != DEFAULT_RECORDING_TITLE_AI_PROMPT:
+            title_payload["editorial_preferences"] = {"title": title_preference}
+        title_streamer = str(payload["streamer_identity"].get("preferred_title_name") or "")
+        title_timeline = title_payload["verified_timeline"]
+        game_segments = verified_game_segments
+        if not game_segments and streamer_gameplay_is_verified(verified_game):
+            game_segments = [{
+                **verified_game,
+                "start_seconds": 0,
+                "end_seconds": float(timeline_duration_seconds or 0),
+            }]
+        caption_events = {
+            _compact_alias(line.partition(" ")[2]) for line in title_timeline
+        } if caption_fallback_source else set()
+        title_system_prompt = DEFAULT_RECORDING_TITLE_AI_PROMPT
+        if caption_fallback_source:
+            title_payload["verified_live_context"] = {"game_segments": [
+                {
+                    field: segment[field]
+                    for field in ("hero", "start_seconds", "end_seconds", "identity_source")
+                    if field in segment
+                }
+                for segment in game_segments if streamer_gameplay_is_verified(segment)
+            ]}
+            title_system_prompt += (
+                "\n字幕补试只有简短播报时，用已核验的对局身份交代背景；"
+                "谁拆塔、护盾属于谁等未明确的动作归属仍要省略。"
+            )
+        max_title_attempts = 1 if caption_fallback_source else 3
         title_generation_validated = False
         proposed_cover_text = ""
         try:
             title_topic = ""
-            for title_attempt in range(3):
+            for title_attempt in range(max_title_attempts):
                 diagnostics["title_generation_attempt_count"] = title_attempt + 1
                 diagnostics["title_generation_retry_count"] = title_attempt
                 try:
@@ -6755,7 +6660,7 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                             payload=title_payload,
                             max_tokens=300,
                             temperature=0.25,
-                            thinking_enabled=thinking_enabled,
+                            thinking_enabled=False if caption_fallback_source else thinking_enabled,
                             logger_obj=None,
                             scene_name="recording_danmaku_title_from_description",
                         )
@@ -6766,7 +6671,7 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                         "error": title_error,
                     })
                     diagnostics["title_topic_retry_reason"] = title_error
-                    if title_attempt >= 2:
+                    if title_attempt == max_title_attempts - 1:
                         diagnostics["title_generation_error"] = title_error
                     continue
                 candidate_topic = normalize_recording_title_filler(
@@ -6778,6 +6683,10 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                     # A local source filter must not trigger extra paid retries.
                     # Recover from an existing valid timeline below instead.
                     break
+                elif recording_title_is_only_hero_roster(candidate_topic):
+                    diagnostics["title_topic_hero_roster_rejected"] = True
+                    # Prefer a verified event already in the timeline over another paid title call.
+                    break
                 elif len(candidate_topic) > RECORDING_TITLE_TOPIC_LIMIT:
                     diagnostics.update({
                         "title_topic_over_limit": True,
@@ -6786,6 +6695,11 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                     rejection_reason = f"标题超过{RECORDING_TITLE_TOPIC_LIMIT}字"
                 elif recording_title_topic_is_vague(candidate_topic):
                     rejection_reason = "标题只描述过程或使用空泛套话"
+                elif caption_fallback_source and (
+                    _compact_alias(candidate_topic) in caption_events
+                    or len(_compact_alias(candidate_topic)) < 10
+                ):
+                    rejection_reason = "标题需要交代对局上下文，不能直接复述单条字幕"
                 elif recording_title_uses_opaque_attribution(candidate_topic):
                     rejection_reason = "标题使用了被指、被曝或据称等模糊来源词"
                 elif recording_title_topic_is_underfilled(
@@ -6803,17 +6717,26 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                 ):
                     diagnostics["title_topic_long_video_coverage_rejected"] = True
                     rejection_reason = "长录播标题没有跨阶段时间点支撑"
+                elif caption_fallback_source and not (
+                    isinstance((title_result or {}).get("selected_timeline_indexes"), list)
+                    and (title_result or {}).get("selected_timeline_indexes")
+                    and all(
+                        type(index) is int and 0 <= index < len(title_timeline)
+                        for index in title_result["selected_timeline_indexes"]
+                    )
+                ):
+                    rejection_reason = "标题必须引用已核验时间点"
                 else:
                     selected_timeline_indexes = (
                         (title_result or {}).get("selected_timeline_indexes")
                     )
-                    game_segments = title_payload["verified_live_context"].get(
+                    title_validation_segments = title_payload["verified_live_context"].get(
                         "game_segments"
                     )
-                    if not isinstance(game_segments, list) or not game_segments:
+                    if not isinstance(title_validation_segments, list) or not title_validation_segments:
                         single_game = title_payload["verified_live_context"].get("game")
                         if streamer_gameplay_is_verified(single_game):
-                            game_segments = [{
+                            title_validation_segments = [{
                                 **single_game,
                                 "start_seconds": 0,
                                 "end_seconds": max(
@@ -6825,7 +6748,7 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                         candidate_topic,
                         selected_timeline_indexes,
                         title_payload["verified_timeline"],
-                        game_segments,
+                        title_validation_segments,
                     )
                     if missing_gsi_heroes:
                         diagnostics["title_topic_missing_selected_gsi_heroes"] = (
@@ -6839,7 +6762,7 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                         candidate_topic,
                         selected_timeline_indexes,
                         title_payload["verified_timeline"],
-                        game_segments,
+                        title_validation_segments,
                         str(
                             title_payload["streamer_identity"].get(
                                 "preferred_title_name"
@@ -6863,7 +6786,7 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                         candidate_topic,
                         selected_timeline_indexes,
                         title_payload["verified_timeline"],
-                        game_segments,
+                        title_validation_segments,
                     ):
                         diagnostics[
                             "title_topic_audience_prefix_for_verified_gameplay"
@@ -6906,6 +6829,11 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
             final_description,
             diagnostics=diagnostics,
         )
+        if caption_fallback_source and not title_generation_validated:
+            title_topic = recording_caption_title_context(
+                title_topic, title_timeline, title_streamer, game_segments,
+            )
+            diagnostics["title_topic_source"] = "caption_timeline_with_game_context"
         if (
             not title_generation_validated
             and not recording_title_timeline_coverage_is_sufficient(
@@ -6979,6 +6907,10 @@ verified_timeline 按0开始编号。返回标题时必须同时返回 selected_
                 final_description,
                 diagnostics=diagnostics,
             )
+            if caption_fallback_source:
+                fallback_topic = recording_caption_title_context(
+                    fallback_topic, title_timeline, title_streamer, game_segments,
+                )
             title_topic = contextualize_streamer_title_topic(
                 fallback_topic,
                 str(payload["streamer_identity"].get("public_name") or ""),
@@ -8100,6 +8032,8 @@ def _upload_one_unlocked(video: Path, base_cfg: dict[str, Any], store: StateStor
                     and str(review_override.get("title") or "").strip()
                 )
                 and not explicit_review_hold
+                and not timeline_details.get("title_no_verified_gameplay_event")
+                and not timeline_details.get("title_topic_hero_roster_rejected")
                 and (
                     title_topic_is_fallback
                     or recording_title_topic_is_vague(ai_topic)
@@ -8201,6 +8135,21 @@ def _upload_one_unlocked(video: Path, base_cfg: dict[str, Any], store: StateStor
                 and _compact_alias(ai_topic) == _compact_alias(post_filter_fallback_topic)
             )
         )
+        needs_title_review = bool(
+            not dry_run
+            and not existing_submission
+            and not isinstance(prior_result.get("bilibili"), dict)
+            and not review_confirmed
+            and not (
+                review_field_applies("title")
+                and str(review_override.get("title") or "").strip()
+            )
+            and (post_filter_title_is_fallback or recording_title_topic_is_vague(ai_topic))
+            and (
+                ai_details.get("title_no_verified_gameplay_event")
+                or ai_details.get("title_topic_hero_roster_rejected")
+            )
+        )
         if (
             not dry_run
             and not existing_submission
@@ -8215,9 +8164,13 @@ def _upload_one_unlocked(video: Path, base_cfg: dict[str, Any], store: StateStor
                 or recording_title_topic_is_vague(ai_topic)
             )
         ):
-            review_error = "标题经证据过滤后为空、空泛或回退到直播间默认标题，使用默认信息继续后续流程"
+            review_error = (
+                "没有可用于拟题的具体对局事件，等待人工确认标题"
+                if needs_title_review
+                else "标题经证据过滤后为空、空泛或回退到直播间默认标题，使用默认信息继续后续流程"
+            )
             ai_details.update({
-                "continued_with_fallback": True,
+                "continued_with_fallback": not needs_title_review,
                 "fallback_reason": review_error,
                 "title_topic": str(ai_topic or ""),
                 "fallback_title_topic": post_filter_fallback_topic,
@@ -8493,8 +8446,14 @@ def _upload_one_unlocked(video: Path, base_cfg: dict[str, Any], store: StateStor
                 latest_review_override.get("hold_before_cover")
                 and latest_review_override.get("pre_upload_review_requested_at")
             )
-            if dry_run or not latest_explicit_hold:
+            if dry_run or not (latest_explicit_hold or needs_title_review):
                 return False
+            if needs_title_review and not latest_explicit_hold:
+                store.save_review_override(key, {
+                    **latest_review_override,
+                    "hold_before_cover": True,
+                    "pre_upload_review_requested_at": datetime.now(timezone.utc).isoformat(),
+                })
             paused_result = store.results(key)
             paused_result.update({
                 "video_path": str(video),

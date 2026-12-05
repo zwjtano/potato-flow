@@ -292,7 +292,9 @@
                                         <i class="bi bi-stars"></i> AI 编辑稿件
                                     </a>
                                     {% endif %}
-                                    {% if job.retryable %}
+                                    {% if job.paused and job.review_override.hold_before_cover and job.review_override.pre_upload_review_requested_at %}
+                                    <a href="{{ url_for('live_recording_job_review', fingerprint=job.id) }}" class="btn btn-sm btn-warning"><i class="bi bi-pencil-square"></i> 待审核</a>
+                                    {% elif job.retryable %}
                                     <button type="button" class="btn btn-sm btn-outline-primary recording-retry-btn" data-job-id="{{ job.id }}"><i class="bi bi-arrow-repeat"></i> {{ '恢复' if job.paused else '重试' }}</button>
                                     {% endif %}
                                     {% if job.pausable %}
@@ -384,7 +386,11 @@
                     <div class="d-flex flex-wrap gap-2 mt-3">
                         {% if job.status == 'failed' and not job.record_only %}<a href="{{ url_for('live_recording_job_review', fingerprint=job.id) }}" class="btn btn-sm btn-warning"><i class="bi bi-pencil-square"></i> 人工审核</a>{% endif %}
                         {% if job.bvid %}<a href="{{ url_for('live_recording_job_review', fingerprint=job.id) }}" class="btn btn-sm btn-outline-primary"><i class="bi bi-stars"></i> AI 编辑稿件</a>{% endif %}
-                        {% if job.retryable %}<button type="button" class="btn btn-sm btn-outline-primary recording-retry-btn" data-job-id="{{ job.id }}"><i class="bi bi-arrow-repeat"></i> {{ '恢复' if job.paused else '重试' }}</button>{% endif %}
+                        {% if job.paused and job.review_override.hold_before_cover and job.review_override.pre_upload_review_requested_at %}
+                        <a href="{{ url_for('live_recording_job_review', fingerprint=job.id) }}" class="btn btn-sm btn-warning"><i class="bi bi-pencil-square"></i> 待审核</a>
+                        {% elif job.retryable %}
+                        <button type="button" class="btn btn-sm btn-outline-primary recording-retry-btn" data-job-id="{{ job.id }}"><i class="bi bi-arrow-repeat"></i> {{ '恢复' if job.paused else '重试' }}</button>
+                        {% endif %}
                         {% if job.pausable %}<button type="button" class="btn btn-sm btn-outline-secondary recording-pause-btn" data-job-id="{{ job.id }}"><i class="bi bi-pause-fill"></i> 暂停</button>{% endif %}
                         {% if job.bvid %}<a href="{{ job.bilibili_url or ('https://www.bilibili.com/video/' ~ job.bvid) }}" target="_blank" rel="noopener" class="recording-bvid-link"><span>BV号</span>{{ job.bvid }}</a>{% endif %}
                         <button type="button" class="btn btn-sm btn-outline-danger"

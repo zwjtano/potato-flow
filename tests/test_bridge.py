@@ -637,7 +637,8 @@ class BridgeTests(unittest.TestCase):
 
         self.assertIn("出装引争议", prompt)
         self.assertIn("被指", prompt)
-        self.assertIn("必须直接写清具体动作", prompt)
+        self.assertIn("谁做了什么", prompt)
+
 
     def test_title_rejects_opaque_attribution(self):
         self.assertTrue(
@@ -654,38 +655,33 @@ class BridgeTests(unittest.TestCase):
     def test_default_title_prompt_integrates_subject_without_label_prefix(self):
         prompt = bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT
 
-        self.assertIn("不能为统一格式强塞主播名", prompt)
         self.assertIn("主播名｜事件", prompt)
-        self.assertIn("必须同时进入重要时间点", prompt)
-        self.assertIn("绝不能直接截断半句话", prompt)
-        self.assertIn("选题优先级依次为", prompt)
-        self.assertIn("读者脱离上下文也能理解的一项", prompt)
+        self.assertIn("只用 verified_timeline 中的事件", prompt)
+        self.assertIn("不截断半句话", prompt)
         self.assertIn("中文分号", prompt)
-        self.assertIn("不得加入第三个事件", prompt)
+        self.assertIn("最多两件", prompt)
+        self.assertIn("房间归属不能证明主播是事件主角", prompt)
+
 
     def test_default_description_prompt_requests_detail_without_padding(self):
         prompt = bridge.DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT
 
-        self.assertIn("尽可能完整", prompt)
-        self.assertIn("独立信息增量", prompt)
-        self.assertIn("不是为了达到数量", prompt)
+        self.assertIn("证据稀疏可少于目标", prompt)
+        self.assertIn("独立信息", prompt)
         self.assertIn("Role 编号", prompt)
-        self.assertIn("不要一律退化成", prompt)
+        self.assertIn("程序负责定位时间", prompt)
+
 
     def test_stage_prompts_share_one_dota2_evidence_policy(self):
-        bridge_source = Path(bridge.__file__).read_text(encoding="utf-8")
-        manager_source = (
-            Path(bridge.__file__).parent / "modules" / "live_recorder_manager.py"
-        ).read_text(encoding="utf-8")
+        facts = bridge.RECORDING_FACT_RULES
 
-        self.assertIn("多条原始 XML\n直接人物—英雄绑定形成保守共识", bridge_source)
-        self.assertIn("最终持有的装备、KDA\n只能使用其中已经确认的数据", bridge_source)
-        self.assertIn("已通过完整 XML 核验的人物—英雄直接关系可以原样用于标题", bridge_source)
-        self.assertIn("已通过完整 XML 核验的人物—英雄直接关系可以原样用于标题", manager_source)
-        self.assertNotIn("英雄、装备和 KDA\n只能使用其中已经确认的数据", bridge_source)
-        self.assertNotIn("不得猜测主播、英雄、装备", bridge_source)
-        self.assertNotIn("mode=unknown 时不得声称主播参赛或观战", bridge_source)
-        self.assertNotIn("unknown 不得声称当前主播参赛或观战", manager_source)
+        for prompt in (bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT, bridge.DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT):
+            self.assertEqual(prompt.count(facts), 1)
+        self.assertIn("唯一匹配的 GSI 对局记录", facts)
+        self.assertIn("多条明确且一致的原文", facts)
+        self.assertIn("对局结束记录不能证明胜负", facts)
+        self.assertIn("负面的未证实现实传言直接删除", facts)
+
 
     def test_cover_copy_only_requires_owner_name_when_verified_headline_has_it(self):
         with_owner = bridge.recording_cover_subject_copy_instruction(
@@ -1335,6 +1331,15 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(description, f"直播录播正文\n{stats}")
         self.assertEqual(description.count("——— 直播数据 ———"), 1)
 
+    def test_review_form_line_endings_do_not_duplicate_game_stats_on_resume(self):
+        stats = "——— 直播数据 ———\n🎮 第1局：沙王｜六格：相位鞋\n👥 在线 5125~6314"
+        body = "33:23 枫哥复盘穿刺落点\n36:00 解释提前开大的原因"
+        composed = bridge.append_live_stats_to_description(body, stats)
+        form_value = composed.replace("\n", "\r\n")
+
+        self.assertEqual(bridge.strip_live_stats_from_description(form_value, stats), body)
+        self.assertEqual(bridge.append_live_stats_to_description(form_value, stats), composed)
+
     def test_existing_duplicate_live_stats_are_collapsed_on_retry(self):
         stats = "——— 直播数据 ———\n🎁 狂欢飞机×2(200元)｜合计 200元\n👥 在线 8257~10000"
         duplicated = f"{stats}\n\n{stats}\n\n直播录播正文"
@@ -1500,6 +1505,90 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(diagnostics["timeline_verified_count"], 8)
         self.assertEqual(diagnostics["timeline_shortfall"], 0)
 
+    def test_empty_caption_timeline_retries_with_danmaku_and_rejects_hero_roster(self):
+        enhancer = types.ModuleType("modules.ai_enhancer")
+        config_manager = types.ModuleType("modules.config_manager")
+        enhancer.get_openai_client = lambda _cfg: object()
+        config_manager.load_config = lambda: {"OPENAI_API_KEY": "test"}
+        captions = [TranscriptSegment(id="s1", start_seconds=2, end_seconds=3, text="这局开始了")]
+        comments = [
+            types.SimpleNamespace(time=38.0, text="影魔买活守住高地"),
+            types.SimpleNamespace(time=39.0, text="影魔复活回来守住高地"),
+        ]
+        calls = []
+
+        def request(**kwargs):
+            scene = kwargs["scene_name"]
+            payload = kwargs["payload"]
+            calls.append(scene)
+            if scene == "recording_danmaku_summary":
+                self.assertEqual(payload["sampled_primary_evidence"][0]["evidence_id"], "s1")
+                return {"description": "", "timeline": []}
+            if scene == "recording_danmaku_description_regenerate":
+                self.assertEqual(payload["primary_evidence_source"], "danmaku_xml")
+                ids = [item["evidence_id"] for item in payload["sampled_primary_evidence"]]
+                self.assertEqual(ids, [bridge.recording_evidence_id(item) for item in comments])
+                return {"timeline": [{
+                    "event": "影魔买活守住高地",
+                    "evidence_ids": ids,
+                    "evidence_keywords": ["影魔", "高地"],
+                }]}
+            self.assertEqual(scene, "recording_danmaku_title_from_description")
+            self.assertEqual(payload["verified_timeline"], ["00:30 影魔买活守住高地"])
+            return {"title_topic": "川神使用撼地者与露娜完成两局对战"}
+
+        enhancer._request_json_object = request
+        diagnostics = {}
+        with patch.dict(sys.modules, {
+            "modules.ai_enhancer": enhancer, "modules.config_manager": config_manager,
+        }):
+            description, title = bridge.generate_danmaku_metadata_with_ai(
+                comments, "", {"_config_dir": str(APP_ROOT)},
+                grounding_context={"game": {"hero": "影魔"}},
+                timeline_duration_seconds=3600, timeline_diagnostics=diagnostics,
+                captions=captions, caption_source="douyu_asr_caption",
+            )
+        self.assertEqual(description, "00:30 影魔买活守住高地")
+        self.assertIn("买活守住高地", title)
+        self.assertEqual(diagnostics["timeline_verified_count"], 1)
+        self.assertTrue(diagnostics["title_topic_hero_roster_rejected"])
+        self.assertEqual(calls, [
+            "recording_danmaku_summary",
+            "recording_danmaku_description_regenerate",
+            "recording_danmaku_title_from_description",
+        ])
+
+    def test_dota_game_telemetry_without_verified_event_skips_title_request(self):
+        enhancer = types.ModuleType("modules.ai_enhancer")
+        config_manager = types.ModuleType("modules.config_manager")
+        enhancer.get_openai_client = lambda _cfg: object()
+        config_manager.load_config = lambda: {"OPENAI_API_KEY": "test"}
+        enhancer._request_json_object = Mock(return_value={"description": "", "timeline": []})
+        diagnostics = {}
+        with patch.dict(sys.modules, {
+            "modules.ai_enhancer": enhancer, "modules.config_manager": config_manager,
+        }):
+            _, title = bridge.generate_danmaku_metadata_with_ai(
+                [types.SimpleNamespace(time=5.0, text="测试")], "",
+                {"_config_dir": str(APP_ROOT)}, grounding_context={"game": {"hero": "露娜"}},
+                timeline_diagnostics=diagnostics,
+            )
+        self.assertEqual(title, "")
+        self.assertTrue(diagnostics["title_no_verified_gameplay_event"])
+        enhancer._request_json_object.assert_called_once()
+
+    def test_hero_roster_titles_from_production_are_not_events(self):
+        for title in (
+            "枫哥使用末日使者、拉席克与沙王多局对战",
+            "川神先后使用裂魂人和撼地者完成两局对战",
+            "川神使用裂魂人出战",
+            "枫哥使用末日使者完成整局对战",
+        ):
+            with self.subTest(title=title):
+                self.assertTrue(bridge.recording_title_topic_is_vague(title))
+                self.assertEqual(bridge.recording_title_topic_from_timeline(title, ""), "")
+        self.assertFalse(bridge.recording_title_topic_is_vague("枫哥用末日使者跳大留人，队友接控守住高地"))
+
     def test_ai_timeline_records_insufficient_evidence_without_forcing_retry(self):
         package = types.ModuleType("modules")
         package.__path__ = []
@@ -1543,6 +1632,93 @@ class BridgeTests(unittest.TestCase):
             "same_time_screen_spam_or_exact_xml",
         )
         self.assertEqual(diagnostics["timeline_cluster_window_seconds"], 60)
+
+    def test_dota2_system_captions_supply_title_when_ai_timeline_has_no_anchor(self):
+        captions = [
+            types.SimpleNamespace(id="caption:1", time=120, text="我方中路兵营已被摧毁。"),
+            types.SimpleNamespace(id="caption:2", time=180, text="如果我方出动超级士兵就能赢"),
+            types.SimpleNamespace(id="caption:3", time=240, text="我方出动超级士兵"),
+        ]
+        enhancer = types.ModuleType("modules.ai_enhancer")
+        enhancer.get_openai_client = lambda _cfg: object()
+        request = Mock(return_value={"description": "", "timeline": []})
+        enhancer._request_json_object = request
+        config_manager = types.ModuleType("modules.config_manager")
+        config_manager.load_config = lambda: {"OPENAI_API_KEY": "test"}
+        diagnostics = {}
+        with patch.dict(sys.modules, {
+            "modules.ai_enhancer": enhancer,
+            "modules.config_manager": config_manager,
+        }):
+            description, topic = bridge._generate_danmaku_metadata_with_ai(
+                [], "", {"streamer_name": "川神", "_config_dir": str(APP_ROOT)},
+                {"game": {"hero": "钢背兽", "identity_source": "gsi_hero:http"}},
+                600, diagnostics, captions, "douyu_asr_caption",
+            )
+
+        self.assertEqual(description.splitlines(), ["02:00 我方中路兵营已被摧毁", "04:00 我方出动超级士兵"])
+        self.assertIn(topic, {"川神的钢背兽对局中，己方中路兵营已被摧毁", "川神的钢背兽对局中，己方出动超级士兵"})
+        self.assertEqual(diagnostics["title_topic_source"], "caption_timeline_with_game_context")
+        self.assertEqual(diagnostics["timeline_verified_count"], 2)
+        self.assertFalse(diagnostics["timeline_retry_attempted"])
+        self.assertEqual([call.kwargs["scene_name"] for call in request.call_args_list], [
+            "recording_danmaku_summary", "recording_danmaku_title_from_description",
+        ])
+
+    def test_dota2_uses_one_focused_caption_retry_after_empty_danmaku_retry(self):
+        captions = [
+            types.SimpleNamespace(id="caption:1", time=180, text="然后把猴子定住，我没血了"),
+            types.SimpleNamespace(id="caption:2", time=270, text="断网了，刚才断了一下"),
+        ]
+        danmaku = [types.SimpleNamespace(time=t, text="好卡" + str(t)) for t in (180, 190, 210, 270)]
+        enhancer = types.ModuleType("modules.ai_enhancer")
+        enhancer.get_openai_client = lambda _cfg: object()
+        request = Mock(side_effect=[
+            {"timeline": []},
+            {"timeline": []},
+            {"timeline": [{
+                "event": "团战控住齐天大圣",
+                "evidence_ids": ["caption:1"],
+                "evidence_keywords": ["猴子", "定住"],
+            }, {
+                "event": "团战遭遇网络短暂断开",
+                "evidence_ids": ["caption:2"],
+                "evidence_keywords": ["断网"],
+            }, {
+                "event": "编造时间点",
+                "evidence_ids": ["missing-id"],
+                "evidence_keywords": ["断网"],
+            }]},
+            {
+                "title_topic": "枫哥的沙王对局中遇到短暂断网",
+                "selected_timeline_indexes": [1],
+            },
+        ])
+        enhancer._request_json_object = request
+        config_manager = types.ModuleType("modules.config_manager")
+        config_manager.load_config = lambda: {"OPENAI_API_KEY": "test"}
+        diagnostics = {}
+        with patch.dict(sys.modules, {
+            "modules.ai_enhancer": enhancer,
+            "modules.config_manager": config_manager,
+        }):
+            description, topic = bridge._generate_danmaku_metadata_with_ai(
+                danmaku, "", {"streamer_name": "枫哥", "_config_dir": str(APP_ROOT)},
+                {"game": {"hero": "沙王", "identity_source": "gsi_hero:http"}},
+                600, diagnostics, captions, "douyu_asr_caption",
+            )
+
+        self.assertEqual(description.splitlines(), ["03:00 团战控住齐天大圣", "04:30 团战遭遇网络短暂断开"])
+        self.assertEqual(topic, "枫哥的沙王对局中遇到短暂断网")
+        self.assertEqual(diagnostics["timeline_retry_evidence_source"], "danmaku_xml")
+        self.assertTrue(diagnostics["timeline_caption_retry_attempted"])
+        self.assertEqual(diagnostics["timeline_caption_retry_verified_count"], 2)
+        self.assertEqual(diagnostics["title_topic_source"], "final_description")
+        self.assertEqual(diagnostics["title_generation_attempt_count"], 1)
+        self.assertEqual([call.kwargs["scene_name"] for call in request.call_args_list], [
+            "recording_danmaku_summary", "recording_danmaku_description_regenerate", "recording_dota2_caption_timeline_retry",
+            "recording_danmaku_title_from_description",
+        ])
 
     def test_description_is_regenerated_before_title_uses_final_description(self):
         package = types.ModuleType("modules")
@@ -1610,8 +1786,8 @@ class BridgeTests(unittest.TestCase):
             "完整事件1推进后在完整事件8收尾，弹幕见证整段变化",
         )
         self.assertEqual(len(bridge.timeline_lines(description)), 8)
-        self.assertEqual(title_payloads[0]["final_description"], description)
         self.assertEqual(title_payloads[0]["verified_timeline"], bridge.timeline_lines(description))
+        self.assertNotIn("final_description", title_payloads[0])
         self.assertEqual(
             title_payloads[0]["streamer_participation"]["mode"],
             "unknown",
@@ -1727,7 +1903,7 @@ class BridgeTests(unittest.TestCase):
                 release_batches.wait(1)
                 payload = kwargs["payload"]
                 batch_payloads.append(payload)
-                evidence = payload["sampled_comment_evidence"]
+                evidence = payload["sampled_primary_evidence"]
                 result = {
                     "description": "批次简介",
                     "timeline": [
@@ -1783,7 +1959,7 @@ class BridgeTests(unittest.TestCase):
                 batch_payloads,
                 key=lambda value: value["batch_context"]["index"],
             )
-            for item in payload["sampled_comment_evidence"]
+            for item in payload["sampled_primary_evidence"]
         ]
         self.assertEqual(all_evidence, [comment.text for comment in comments])
         self.assertEqual(
@@ -1796,22 +1972,14 @@ class BridgeTests(unittest.TestCase):
             ],
             [100, 100, 100, 100, 5],
         )
-        self.assertTrue(all(not payload["sampled_comments"] for payload in batch_payloads))
-        self.assertTrue(batch_prompts)
-        self.assertTrue(all("谁对阵谁" in prompt for prompt in batch_prompts))
-        self.assertTrue(all("谢彬一方/眼子一方" in prompt for prompt in batch_prompts))
-        self.assertTrue(all("人物+英雄+具体事件" in prompt for prompt in batch_prompts))
-        self.assertTrue(all("应当完成人物—英雄归因" in prompt for prompt in batch_prompts))
-        self.assertTrue(all("只适用于能确认为比赛或游戏对局" in prompt for prompt in batch_prompts))
-        self.assertTrue(all("禁止强行补英雄、对阵或胜负" in prompt for prompt in batch_prompts))
-        self.assertTrue(all("不要为了规避风险而回避明显结论" in prompt for prompt in batch_prompts))
-        self.assertTrue(all("应当直接下结论" in prompt for prompt in batch_prompts))
+        for payload in batch_payloads:
+            self.assertNotIn("sampled_comments", payload)
+            self.assertNotIn("sampled_comment_evidence", payload)
+            self.assertNotIn("sampled_danmaku_validation", payload)
+            self.assertNotIn("editorial_preferences", payload)
+        self.assertTrue(all(prompt == bridge.DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT for prompt in batch_prompts))
         self.assertEqual(len(selection_prompts), 1)
-        self.assertIn("谁和谁在比赛", selection_prompts[0])
-        self.assertIn("英雄归属和最终胜负", selection_prompts[0])
-        self.assertIn("不得为了“安全”只选更空泛的讨论句", selection_prompts[0])
-        self.assertIn("人物+英雄+事件", selection_prompts[0])
-        self.assertIn("沉默没开大", selection_prompts[0])
+        self.assertIn("只返回 JSON", selection_prompts[0])
 
     def test_recording_intro_with_internal_exclamation_is_removed_as_one_unit(self):
         self.assertEqual(
@@ -2127,51 +2295,22 @@ class BridgeTests(unittest.TestCase):
 
     def test_default_recording_description_requests_clickable_timeline(self):
         prompt = bridge.DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT
-        self.assertIn("时间点式中文简介", prompt)
-        self.assertIn("完整 XML", prompt)
-        self.assertIn("不要在简介正文中手写时间点", prompt)
-        self.assertIn("不得编造时间或事件", prompt)
-        self.assertIn("候选事件必须按直播时间向前推进", prompt)
-        self.assertIn("不要为了突出标题打乱顺序", prompt)
-        self.assertIn("赛后复盘", prompt)
-        self.assertIn("重要时间点必须覆盖简介中的关键事件", prompt)
-        self.assertIn("事件文案只做证据的最小忠实改写", prompt)
+
+        self.assertIn("录播提取中文时间线", prompt)
+        self.assertIn("按原始时间排序", prompt)
+        self.assertIn("不手写时间或阶段标签", prompt)
+        self.assertIn("evidence_ids", prompt)
+        self.assertNotIn("evidence_texts", prompt)
+
 
     def test_timeline_prompt_is_generic_and_only_adds_game_events_conditionally(self):
-        source = Path(bridge.__file__).read_text(encoding="utf-8")
+        prompt = bridge.DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT
 
-        self.assertIn("适用于所有直播类型", source)
-        self.assertIn("只有输入明确属于", source)
-        self.assertIn("不得把聊天、访谈", source)
-        self.assertIn("streamer_identity", source)
-        self.assertIn("其他主播、选手或嘉宾", source)
-        self.assertIn("谁做了什么", source)
-        self.assertIn("同一 60 秒窗口内至少 3 条弹幕", source)
-        self.assertIn("现在只能根据 final_description", source)
-        self.assertIn("重新生成完整 description 和完整 timeline", source)
-        self.assertIn("简介包含两个先后发生的独立转折", source)
-        self.assertIn("默认选择一个最强事件", source)
-        self.assertIn("只有两个事件都足够重要且在48字内仍能分别完整表达时", source)
-        self.assertIn("使用 main_arc", source)
-        self.assertIn("使用 two_highlights", source)
-        self.assertIn("标题不需要每条都出现", source)
-        self.assertIn("删除观众反应后仍不影响", source)
-        self.assertIn("同一标题最多保留一处观众反应", source)
-        self.assertIn("优先写清“谁和谁做了什么”", source)
-        self.assertIn("不得猜测为一起玩", source)
-        self.assertIn("按5W1H检查", source)
-        self.assertIn("原因也不得从常识", source)
-        self.assertIn("非 DOTA2 的游戏", source)
-        self.assertIn("普通催促、单条“你”", source)
-        self.assertIn("selected_timeline_indexes", source)
-        self.assertIn("禁止截断半句话", source)
-        self.assertIn("每条 event 必须是 evidence_texts 的最小忠实改写", source)
-        self.assertIn("一条像总结稿的超长弹幕不能独自支撑", source)
-        self.assertIn("开场承接", source)
-        self.assertIn("分析批次的第一条不等于录播开场", source)
-        self.assertIn("后续批次严禁使用“开场”措辞", source)
-        self.assertIn("事件正文默认不写“前段/中段/后段”", source)
-        self.assertIn("不能把04分钟写成中段", source)
+        self.assertIn("比赛证据明确时交代谁对阵谁", prompt)
+        self.assertIn("非游戏内容保留自己的主题", prompt)
+        self.assertIn("批次开头不是录播开头", prompt)
+        self.assertIn("不把不同阶段的素材拼成一条", prompt)
+
 
     def test_profile_override_and_metadata(self):
         base = {
@@ -3396,6 +3535,47 @@ class BridgeTests(unittest.TestCase):
             self.assertEqual(store.stage_state(key, "ai")["status"], "skipped")
             self.assertEqual(store.stage_state(key, "cover_16x9")["status"], "pending")
             self.assertTrue(store.results(key)["pre_upload_review"])
+            generate_cover.assert_not_called()
+            import_app.assert_not_called()
+
+    def test_dota_recording_without_events_pauses_before_cover_or_upload(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            video = root / "clip.mp4"
+            cover = root / "cover.jpg"
+            xml = root / "clip.xml"
+            video.write_bytes(b"video")
+            cover.write_bytes(b"cover")
+            xml.write_text('<i><d p="1,1,25,16777215,0,0,1,0">测试弹幕</d></i>', encoding="utf-8")
+            store = bridge.StateStore(root / "state.sqlite3")
+            key = bridge.fingerprint(video, xml)
+            cfg = {
+                "_config_dir": str(root),
+                "source_url": "https://example.com/live",
+                "bilibili_partition_id": "171",
+                "stable_checks": 1,
+                "stable_interval_seconds": 0.01,
+                "danmaku_enabled": True,
+                "douyu_stats_enabled": False,
+            }
+
+            def generate(*args):
+                args[5]["title_no_verified_gameplay_event"] = True
+                return "", ""
+
+            with (
+                patch.object(bridge, "find_cover", return_value=cover),
+                patch.object(bridge, "generate_danmaku_metadata_with_ai", side_effect=generate),
+                patch.object(bridge, "enhance_recording_metadata", return_value=([], "171", {})),
+                patch.object(bridge, "generate_recording_cover_with_ai") as generate_cover,
+                patch.object(bridge, "import_app") as import_app,
+            ):
+                self.assertTrue(bridge.upload_one(video, cfg, store, danmaku_xml=xml))
+
+            self.assertTrue(store.results(key)["pre_upload_review"])
+            self.assertTrue(store.review_override(key)["hold_before_cover"])
+            self.assertEqual(store.stage_state(key, "upload")["status"], "pending")
+            self.assertTrue(video.exists())
             generate_cover.assert_not_called()
             import_app.assert_not_called()
 

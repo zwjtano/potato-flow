@@ -4576,60 +4576,11 @@ class LiveRecorderManager:
             append_regenerated_live_stats = bool(
                 bridge_config.get("douyu_stats_append_description", True)
             )
-            title_prompt = str(
-                bridge_config.get("ai_title_prompt")
-                or bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT
-            ).strip()
-            description_prompt = str(
-                bridge_config.get("ai_description_prompt")
-                or bridge.DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT
-            ).strip()
-            system_prompt = f"""
-你是哔哩哔哩直播录播编辑。根据给出的现有稿件信息重新拟定核心标题和简介。
-只能使用输入中已经出现的事实、对局内容和观众反应，不得虚构主播说过的话、比赛结果或英雄。
-title_topic 是自然、有信息量、语义完整的中文核心主题，不含日期、时间和“直播回放”。主播确实参与标题事件时，
-把主播名自然融入“谁做了什么”的事件句；只是房间归属或背景时不要写主播名，禁止“主播名｜事件”标签格式。
-完整信息优先，不追求越短越好；普通录播通常用18至42字，一小时长录播通常用28至44字保留人物、动作、
-对象、主线、转折和结果或反差；
-简介能用连续明确证据确认当前主播与其他人物一起玩、组队或对战时，标题优先写清“谁和谁做了什么”；只因
-两个人名同时出现，或其中一人只是观战、串门、被提及，不得猜测为一起玩。
-本录播以弹幕观看体验为重点，但标题不需要每条都出现“弹幕”或“观众”。先写完整事件；删除观众反应后仍不
-影响主线时优先不写。只有观众反应本身推动剧情、形成明显反差或成为核心笑点时，才采用“事件主线 + 具体弹幕
-反应”，写清弹幕在提醒什么、催什么、刷什么梗或调侃成什么；同一标题最多保留一处观众反应，禁止没有内容的
-“弹幕热议/讨论/关注”。较负面、未经证实、可能损害人物名誉的现实传言不得入题，也不得用“弹幕称”包装后保留；
-中性现实消息使用“观众讨论”，明显玩笑使用“直播间调侃”。现场游戏事实直接陈述。
-最多{bridge.RECORDING_TITLE_TOPIC_LIMIT}个字符，超长时必须重写，禁止截断半句话。
-video_duration_seconds 达到45分钟且 current_description 有至少6个时间点时，应概括贯穿全段的主线；
-没有单一主线就用分号连接两个不同阶段的最强独立看点，并返回至少两个跨阶段时间点；不得用十几个字的
-单一微小节点代表一小时录播。如果 payload 含 rejected_title_reason，必须针对该原因改写。
-拟题前先判断整段结构：连续挑战、对局或养成过程使用 main_arc，把起点、转折和结果串起来；只有观众反应
-确实推动事件或构成核心笑点时才纳入主线；
-节目、聊天或小游戏频繁切换时使用 two_highlights，选择两个跨阶段强看点；只有少量有效时间点时使用 sparse，
-不得为凑长度虚构内容，也不得先挑一句再反推整段主题。
-verified_timeline 按0开始编号；重新生成标题时必须返回 selected_timeline_indexes。长录播的主线标题也必须列出
-至少两个跨阶段的直接证据，不能只引用单个瞬间。
-重新生成标题时必须选择与 current_title 实质不同的事件焦点或表达，不得原样返回、仅调整标点，
-也不得只增删主播名；如果 payload 含 rejected_title_topic，严禁再次返回该主题或同义改写。
-必须遵守 streamer_participation：playing 可以把结构化身份记录中的英雄与当前主播绑定；spectating
-只能把当前主播写成观战、观赛、解说或点评；unknown 不得凭房间归属声称当前主播参赛或观战，但
-current_description/verified_timeline 已通过完整 XML 核验的人物—英雄直接关系可以原样用于标题。
-spectating 不得把当前主播写成操刀、使用或操作任何英雄；unknown 不得新增已核验时间线之外的主播英雄关系。其他选手与英雄只有在 current_description
-存在多条连续、明确且不冲突的上下文证据时才能绑定；姓名和英雄仅仅同时出现不能证明关系。
-description 是可直接用于B站投稿的完整中文简介，保留有价值的事件脉络和观众反应，不出现文件名、任务编号或内部路径，不超过1800字。
-按5W1H检查每个关键事件：时间由 verified_timeline 提供；尽量交代谁、做了什么、哪一局/地图/阶段或场景、
-有证据的原因、过程转折和结果。地点不是必填现实地名，原因不得从常识或结果反推，缺少证据就省略。
-能确认一起玩、同队、对战、接力或观战关系时，description 必须写清“谁和谁以什么关系做了什么”；
-只因多个人名同时出现，不得猜成共同游玩。
-本直播间的标题要求：{title_prompt}
-本直播间的简介要求：{description_prompt}
-本直播间自定义要求只能补充题材重点、语气和风格，不能推翻证据边界、人物关系、标题长度、长录播覆盖、
-主播名使用、5W1H缺证省略和风险过滤规则。较负面的未经证实现实传言必须删除。
-同时返回 cover_text：只压缩标题中排序第一的核心事件，证据充足时优先16至24字、最多28字，可比投稿标题短；
-应保留人物或英雄、关键装备或阶段、核心动作、转折或结果中至少两类有区分度的信息，不要只剩泛化动作；
-有效内容确实稀疏时可用8至15字。不得新增事实、不得强塞主播名、不得删除中性消息的来源限定。
-无法安全压缩时返回空字符串。
-返回 JSON：{{"title_topic":"...","cover_text":"...","coverage_mode":"main_arc","selected_timeline_indexes":[0,4],"description":"..."}}。
-""".strip()
+            title_prompt = str(bridge_config.get("ai_title_prompt") or "").strip()
+            system_prompt = bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT + (
+                "\n重新拟题时要换一个有证据的焦点或自然表达。按 rejected_title_reason 修改，"
+                "避免复述 current_title 或被拒绝的主题。"
+            )
             generated: dict[str, Any] = {}
             timeline_diagnostics: dict[str, Any] = {}
             if "description" in selected:
@@ -4742,6 +4693,15 @@ description 是可直接用于B站投稿的完整中文简介，保留有价值�
                     rejected_reason: str = "",
                 ) -> dict[str, Any]:
                     payload = dict(context)
+                    if payload["verified_timeline"]:
+                        payload.pop("current_description")
+                    if title_prompt and title_prompt != bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT:
+                        payload["editorial_preferences"] = {"title": title_prompt}
+                    payload["streamer_identity"] = {
+                        "preferred_title_name": bridge.preferred_recording_title_name(
+                            str(context["streamer"]), current_description,
+                        ),
+                    }
                     payload["streamer_participation"] = streamer_participation
                     payload["verified_streamer_game"] = {
                         key: identity_details.get(source_key)
@@ -4770,8 +4730,8 @@ description 是可直接用于B站投稿的完整中文简介，保留有价值�
                         ),
                         system_prompt=system_prompt,
                         payload=payload,
-                        max_tokens=1100,
-                        temperature=0.45,
+                        max_tokens=350,
+                        temperature=0.25,
                         thinking_enabled=bool(
                             app_config.get("OPENAI_THINKING_ENABLED", False)
                         ),
@@ -6553,6 +6513,15 @@ description 是可直接用于B站投稿的完整中文简介，保留有价值�
             raise RecorderConfigError("没有找到该录播任务")
         if automatic and job.get("upload_rate_limited"):
             return False
+        review = job.get("review_override") or {}
+        if (
+            job.get("status") == "paused"
+            and review.get("hold_before_cover")
+            and review.get("pre_upload_review_requested_at")
+        ):
+            if automatic:
+                return False
+            raise RecorderConfigError("任务正在等待投稿审核，请在审核页确认后继续生成封面与投稿")
         if not recording_task_capabilities(job.get("status")).get("retryable"):
             raise RecorderConfigError("只有失败、试运行或已暂停任务可以重试")
         if job.get("failed_stage") == "cleanup" and job.get("bvid"):

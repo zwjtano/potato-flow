@@ -622,7 +622,11 @@ class LiveRecorderStatusTests(unittest.TestCase):
         self.assertIn("玛西", result["title"])
         self.assertNotEqual(result["title"], job["title"])
         title_payload = ai_enhancer._request_json_object.call_args.kwargs["payload"]
-        self.assertEqual(title_payload["current_description"], generated_description)
+        self.assertNotIn("current_description", title_payload)
+        self.assertEqual(title_payload["verified_timeline"], bridge.timeline_lines(generated_description))
+        self.assertTrue(ai_enhancer._request_json_object.call_args.kwargs["system_prompt"].startswith(
+            bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT
+        ))
         self.assertEqual(title_payload["verified_live_context"]["game_segments"], segments)
         self.assertEqual(generate_image.call_count, 2)
         for call in generate_image.call_args_list:
@@ -1386,12 +1390,10 @@ class LiveRecorderStatusTests(unittest.TestCase):
         defaults = LiveRecorderManager.recording_prompt_defaults()
 
         self.assertEqual(set(defaults), {"title", "description", "cover"})
-        self.assertIn("默认选择一个最强事件", defaults["title"])
-        self.assertIn("时间点式中文简介", defaults["description"])
-        self.assertIn("画面精致、主体明确、对比强烈", defaults["cover"])
+        self.assertEqual(defaults["title"], bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT)
+        self.assertEqual(defaults["description"], bridge.DEFAULT_RECORDING_DESCRIPTION_AI_PROMPT)
+        self.assertEqual(defaults["cover"], bridge.DEFAULT_RECORDING_COVER_AI_PROMPT)
         self.assertNotIn("DOTA2", defaults["cover"])
-        self.assertIn("语义完整", defaults["title"])
-        self.assertIn("完整 XML", defaults["description"])
         self.assertNotIn("封面人物底稿", defaults["cover"])
 
     def test_global_recording_prompts_fall_back_to_builtin_per_field(self):
@@ -4309,6 +4311,25 @@ class LiveRecorderStatusTests(unittest.TestCase):
                 self.assertTrue(manager.retry_pipeline_job(key))
                 launch.assert_called_once()
                 self.assertTrue(video.exists())
+
+    def test_retry_does_not_restart_paused_pre_upload_review(self):
+        manager = LiveRecorderManager()
+        fingerprint = "c" * 64
+        job = {
+            "status": "paused",
+            "review_override": {
+                "hold_before_cover": True,
+                "pre_upload_review_requested_at": "2026-12-04T09:22:24+00:00",
+                "title": "已保存的审核标题",
+            },
+        }
+        with mock.patch.object(manager, "pipeline_job", return_value=job), mock.patch.object(
+            recorder_module.subprocess, "Popen"
+        ) as popen:
+            self.assertFalse(manager.retry_pipeline_job(fingerprint, automatic=True))
+            with self.assertRaisesRegex(RecorderConfigError, "审核页确认"):
+                manager.retry_pipeline_job(fingerprint)
+            popen.assert_not_called()
 
     def test_manual_retry_atomically_claims_task_before_starting_process(self):
         manager = LiveRecorderManager()

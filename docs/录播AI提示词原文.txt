@@ -1,0 +1,126 @@
+PotatoFlow 录播 AI 提示词原文
+更新于 2026-12-05
+
+同一套事实规则供提取时间点和拟题使用。下文花括号标记运行时拼接的规则和证据。
+普通时间点补试共用提取模板，只加补试目标。字幕补试后拟题和审核页共用拟题模板，只追加各自的要求。
+自定义房间偏好由请求提供。封面还会按画幅、参考图和游戏身份拼接专用指令。
+标签和分区仅在对应功能启用时请求模型。
+
+
+【证据和身份共用规则】
+potatoflow-app/bridge.py L104
+只写输入支持的事实。人物、英雄归属、队友与对手关系、装备和比赛结果分别核对，不从昵称、问句、预测或相邻话题推断。
+主播身份用 streamer_identity，房间参赛别名用 room_participant_identity_map，别名只确认是谁。优先用主播首选称呼。
+streamer_participation 为 spectating 时只写观战、解说或点评；unknown 时只保留原文已明确的参与关系，单条“你”或房间名不足以证明。
+Dota 人物—英雄关系优先用事件时间唯一匹配的 GSI 对局记录，也可用多条明确且一致的原文证明。
+最终装备和 KDA 取自对应的 GSI 对局；只提到装备时保留讨论内容。对局结束记录不能证明胜负。
+负面的未证实现实传言直接删除；中性现实消息和玩笑标明是观众讨论或直播间调侃。
+
+【时间点提取及普通补试共用主模板】
+potatoflow-app/bridge.py L127
+为 B 站录播提取中文时间线。依据 sampled_primary_evidence，先选证据再写事件。字幕是主证据时，
+sampled_danmaku_validation 只用于交叉核对，热度峰值只表示关注度。字幕和弹幕矛盾时省略不可靠的部分。
+每条只写一个实际发生的事件，按原始时间排序。字幕选 1 至 3 个同一事件的 ID；弹幕选同一 30 秒内至少 2 条明确原文，
+或同一 60 秒内至少 3 条一致弹幕。只抄主证据的 ID 和 1 至 4 个至少两字的原文关键词，程序负责定位时间。
+优先选择可复述的具体动作、选择、转折、人物互动和结果。比赛证据明确时交代谁对阵谁；非游戏内容保留自己的主题。
+事件先写对象和动作，再写有证据的场景、原因或结果。允许省略缺证部分，不把不同阶段的素材拼成一条。
+按目标数量覆盖各阶段，证据稀疏可少于目标。只保留有独立信息的事件。批次开头不是录播开头，不手写时间或阶段标签。
+禁止直播数据表、活动广告、UID、Role 编号、空泛热议。仅在没有可靠候选时给一段有证据的简短 description。
+{RECORDING_FACT_RULES}
+房间偏好只补充重点和风格。返回 JSON {"description":"","timeline":[{"event":"…","evidence_ids":["…"],"evidence_keywords":["…"]}]}。
+
+【自动拟题、字幕补试后拟题与审核页共用主模板】
+potatoflow-app/bridge.py L113
+为 B 站录像写自然的中文标题。选择核验过的最强事件，先写谁做了什么，再保留有证据的转折或结果。
+优先选明确结果、关键操作、决策或反差；两件独立看点以中文分号连接，最多两件，不把先后写成因果。
+只用 verified_timeline 中的事件；没有时间线的旧稿只用 current_description 已有事实。
+GSI 和同一时段的时间点能确认身份时自然交代主播及英雄；房间归属不能证明主播是事件主角。禁止“主播名｜事件”。
+避免默认标题、孤立播报、英雄点名、无结果的过场和“出装引争议”“被指”“弹幕热议”等套话。
+45 分钟以上且有至少 6 个时间点时，主线或两个看点须引用不同阶段；稀疏片段只写能确认的内容。
+标题最多 48 字，超长重写，不截断半句话，不写日期或“直播回放”。观众反应确有内容时最多保留一处。
+按重要性返回标题及其下标（从 0 开始）；coverage_mode 取 main_arc、two_highlights 或 sparse。
+cover_text 最多 28 字，只压缩第一核心事件，保留关键人物、动作或结果，可留空。房间偏好只补充选题和风格。
+{RECORDING_FACT_RULES}
+返回 JSON {"title_topic":"…","cover_text":"…","coverage_mode":"sparse","selected_timeline_indexes":[0]}。
+
+【Dota 术语消歧】
+potatoflow-app/bridge.py L141
+Dota 2 术语消歧：弹幕或直播内容中的“老奶奶”指英雄电炎绝手（Snapfire），不得理解为普通老年女性。
+
+【默认封面风格】
+potatoflow-app/bridge.py L144
+主体明确、对比清楚，缩到预览大小仍能看清人物和短文案。
+
+【普通时间点补试的附加要求】
+potatoflow-app/bridge.py L6385
+system_prompt + (
+                "\n补试：按当前提供的主证据重新提取完整时间线，优先找首轮遗漏的具体事件。"
+                "证据仍能支持的既有时间点可以保留；生成结果内不要重复。没有可靠证据可以返回空数组。"
+            )
+
+【Dota 字幕补试】
+potatoflow-app/bridge.py L6473
+从字幕提取已经发生的对局事件。每条使用一条完整字幕，同一条的动作和对象必须明确。省略不确定的人名、英雄归属和结果。跳过计划、假设、疑问和猜测。最多选四个事件；可以返回空数组。逐字复制该条 evidence_id 和一到两个动作关键词。返回 JSON {"timeline":[{"event":"…","evidence_ids":["…"],"evidence_keywords":["…"]}]}。
+
+【时间点超出上限时筛选】
+potatoflow-app/bridge.py L6526
+从 verified_candidates 中选择最有信息量的独立事件，覆盖不同阶段。优先选具体人物或英雄的动作、结果、
+转折与可信的对阵关系，删除重复和泛化反应。保持原事件和时间，只返回 JSON {"selected_indexes":[0,2]}。
+
+【字幕补试后标题的附加要求】
+potatoflow-app/bridge.py L6657
+字幕补试只有简短播报时，用已核验的对局身份交代背景；谁拆塔、护盾属于谁等未明确的动作归属仍要省略。
+
+【审核页标题的附加要求】
+potatoflow-app/modules/live_recorder_manager.py L4580
+bridge.DEFAULT_RECORDING_TITLE_AI_PROMPT + (
+                "\n重新拟题时要换一个有证据的焦点或自然表达。按 rejected_title_reason 修改，"
+                "避免复述 current_title 或被拒绝的主题。"
+            )
+
+【封面生图主模板】
+potatoflow-app/bridge.py L5226
+为直播录播生成一张{orientation} {aspect_label} 视频封面。
+主播：{streamer or "主播"}
+封面主角称呼：{cover_subject_name or streamer or "主播"}
+与投稿标题共用的核心事件：{headline}
+
+只逐字使用该核心事件作为封面文字；1 至 3 行，避免遮挡人物、贴边或裁切。禁止追加完整投稿标题或宣传语。
+{cover_subject_copy_instruction}
+{composition_instruction}
+{card_hand_instruction}
+{dota2_instruction}
+{dota2_item_instruction}
+{dota2_ability_instruction}
+{dota2_streamer_instruction}
+{guest_identity_instruction}
+{reference_instruction}
+输入图片职责（不得跨图片混用身份）：
+{reference_map_instruction}
+绝对禁止出现日期、年份、月份、星期、钟表、具体时间、时间戳、倒计时、房间号、视频时长、平台界面、二维码和水印。
+中文必须清楚易读。房间偏好只影响画风、配色和氛围。
+本直播间的封面创作要求：{str(cfg.get("ai_cover_prompt") or DEFAULT_RECORDING_COVER_AI_PROMPT).strip()}
+
+【封面构图分支 1】
+potatoflow-app/bridge.py L5208
+这是个人空间横向封面。主体和唯一标题必须完整留在 16:9 横向安全区域，左右保留呼吸空间，适合个人空间大图展示。
+
+【封面构图分支 2】
+potatoflow-app/bridge.py L5214
+这是首页推荐 4:3 卡片封面。重新采用更集中、更紧凑的独立构图，主体和唯一标题靠近视觉中心，不能沿用或模拟 16:9 封面的裁切结果。
+
+【封面构图分支 3】
+potatoflow-app/bridge.py L5219
+请针对目标画幅独立构图，主体和标题均保持完整。
+
+【标签】
+potatoflow-app/modules/ai_enhancer.py L1827
+你是视频标签生成器。基于标题和简介输出 6 个简体中文标签。标签必须短、去重、无序号、无解释。只返回 JSON：{"tags":["","","","","",""]}。
+
+【分区第一步·题材分析】
+potatoflow-app/modules/ai_enhancer.py L2295
+你是视频内容分析器。只输出一个JSON对象，禁止输出任何解释、前缀、后缀或代码标记。根据 source_metadata 判断题材、内容形式与语义实体。domain 只能是 game/music/dance/film/technology/lifestyle/knowledge/other。content_format 只能是 interview/review/gameplay/news/tutorial/vlog/highlights/commentary/analysis/clip/other。如果是游戏内容，game_mode 只能是 single_player/online/esports/mobile/unknown。只有明显赛事、联赛、战队、职业选手、比赛结果类内容才可标记为 esports。单机、主机、RPG、剧情、模组、开发者访谈等内容通常不属于 esports。entities 输出数组，保留专有名词。is_interview 输出布尔值。confidence 输出 0 到 1 的数字。reason_summary 用简体中文简要概括判断依据。只返回一个JSON对象，格式：{"domain":"","subdomain":"","content_format":"","entities":[],"game_mode":"unknown","is_interview":false,"confidence":0.0,"reason_summary":""}。
+
+【分区第二步·候选选择】
+potatoflow-app/modules/ai_enhancer.py L2438
+你是多平台视频分区选择器。你会收到 source_metadata、content_profile 和各平台候选分区。请分别为每个平台只从该平台 candidates 中选 1 个最匹配的分区。不要跨平台复用候选，不要编造候选ID。当 content_profile.domain=game 时，优先根据 game_mode 判断：single_player 更偏单机/主机，online 更偏网络游戏，esports 仅用于明显赛事/战队/职业内容，mobile 更偏手游。即使不确定，也要返回最佳猜测，但应降低 confidence。alternatives 最多返回 3 个同平台候选ID。只返回 JSON，例如：{"bilibili":{"id":"候选ID","confidence":0.70,"alternatives":[],"reason_summary":""}}。

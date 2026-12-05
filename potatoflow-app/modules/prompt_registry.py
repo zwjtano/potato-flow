@@ -31,7 +31,7 @@ class PromptSpec:
 _PROMPT_SPECS = (
     PromptSpec(
         "recording_danmaku_summary",
-        "2026-08-24.2",
+        "2026-12-05.1",
         cacheable=True,
         model_config_key="OPENAI_METADATA_MODEL_NAME",
         max_output_tokens=1200,
@@ -39,7 +39,7 @@ _PROMPT_SPECS = (
     ),
     PromptSpec(
         "recording_danmaku_summary_batch",
-        "2026-08-24.2",
+        "2026-12-05.1",
         cacheable=True,
         model_config_key="OPENAI_METADATA_MODEL_NAME",
         max_output_tokens=1200,
